@@ -51,28 +51,16 @@ https://github.com/user-attachments/assets/42438b93-5a36-4557-8a0f-4b65b53d5e07
 |         QQ飞车         |    ✅     |                                                    可能遇到窗口问题                                                    |
 |        迷你世界        |    ✅     |                                                                                                                        |
 |     绿梦：时空之声     |    ✅     |                                                                                                                        |
+|        枪神纪          |    ✅     |                         可正常游玩；需关闭 Wine 鼠标加速（见 `nix/` 下的 flake app），手感略差但可玩                           |
 |     暗区突围：无限     |    ⚠️     |                                                   数据异常、画面异常                                                   |
 |        英雄联盟        |    ⚠️     |                                                        数据异常                                                        |
 |        无畏契约        |    ⚠️     |                                                        数据异常                                                        |
 |       三角洲行动       |    ⚠️     |                                                        数据异常                                                        |
-|        穿越火线        |    ❌     |                   无法游玩：ACE 弹"检测到非法修改行为"，DX9 / DX11 两种客户端都进不去游戏                              |
-|   穿越火线高清竞技大区 |    ❌     |             大厅能显示但鼠标光标消失、点不了菜单；日志为 ACE 调用的 ntoskrnl.exe.SeQueryInformationToken 未实现而 abort              |
-|        枪神纪          |    ✅     |                         可正常游玩；需关闭 Wine 鼠标加速（见 nix/tencent-games-test.nix），手感略差但可玩                          |
 |     和平精英模拟器     |    ⚠️     |                                                        数据异常                                                        |
 | 使命召唤手游高清模拟器 |    ❌     |                                              无法加载 ACE 需要的驱动程序                                               |
 |       逆战：未来       |    ❌     |                                              无法加载 ACE 需要的驱动程序                                               |
-
-## NixOS 实测记录
-
-`nix/` 目录提供一个 flake（`nixosModules.tencent-games-test`），用于在 NixOS 上复现上表的测试环境（WE-Proton + wegame-launcher），并记录三款腾讯游戏的实测结论。
-
-wegame-launcher 本体通过 flake input 跟踪上游 `main` 分支：`flake.lock` 固定具体 commit 保证可复现，运行 `nix flake update wegame-launcher-src` 即拉取最新版本（WE-Proton 本体本来就由 launcher 运行时从 GitHub Releases 自动下载最新版）。
-
-- **穿越火线（经典）**：ACE 反作弊弹"检测到非法修改行为"，DX9 / DX11 两种客户端均无法进入游戏，完全不可玩。
-- **穿越火线高清竞技大区（CFHD）**：大厅可显示，但鼠标光标消失、无法点击菜单；`wegame.log` 中为 ACE 调用的 `ntoskrnl.exe.SeQueryInformationToken` 未实现而 abort，游戏处于半残状态。
-- **枪神纪**：可正常游玩；需要关闭 Wine 模拟的 Windows 鼠标加速（模块提供 `wegame-fix-mouse` 命令），手感略差但可玩。
-
-该模块还包含 NixOS 下运行 Steam Runtime 的必要修复（pressure-vessel 的 bwrap 找不到 `true`，通过在 proton_command 外层套 `steam-run` 解决）。仅供测试参考，不涉及任何反作弊绕过。
+|        穿越火线        |    ❌     |                   无法游玩：ACE 弹"检测到非法修改行为"，DX9 / DX11 两种客户端都进不去游戏                              |
+|   穿越火线高清竞技大区 |    ❌     |             大厅能显示但鼠标光标消失、点不了菜单；日志为 ACE 调用的 ntoskrnl.exe.SeQueryInformationToken 未实现而 abort              |
 
 ## 安装
 
