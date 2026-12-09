@@ -72,6 +72,10 @@
 | `wine/0067-winex11-Keep-the-last-frame-when-a-client-window-goe` | （同上）客户区窗口转成离屏时保留最后一帧，不再闪一两帧黑屏 |
 | `wine/0068-win32u-Let-winewayland-show-layered-child-windows-as` | （同上）winewayland 下分层子窗口保留自己的表面，由驱动做成子表面交给合成器混合 |
 | `wine/0069-winewayland-Show-a-child-window-with-a-surface-as-a-` | （同上）winewayland：有表面的子窗口始终留在顶层窗口的子表面树里，位置按父窗口客户区算 |
+| `wine/0070-wintun-Synchronize-session-packet-queues-and-fix-rea` | 内置 wintun 用 SRWLOCK 保护收发队列、字节计数和 `scratch` 缓冲，发包先摘链再写 TUN，去掉 `read_wait_thread` 对 auto-reset 事件多余的 `ResetEvent` 并改成有界等待，修掉多线程收发下 `rx_bytes` 下溢和丢失唤醒导致的隧道永久卡死 |
+| `wine/0071-ntdll-Fall-back-to-matching-local-IPv4-address-in-IP` | `IP_UNICAST_IF` 传入本地 IPv4 地址（而非网络序接口索引）时，回退用 `getifaddrs()` 按 IPv4 地址匹配接口，再把对应接口索引与接口名交给 `IP_UNICAST_IF` 和 `SO_BINDTODEVICE` |
+| `wine/0072-dnsapi-Support-DNS_CONFIG_FLAG_ALLOC-in-DnsQueryConf` | `DnsQueryConfig` 支持 `DNS_CONFIG_FLAG_ALLOC`（在 `windns.h` 补充宏定义），用 `LocalAlloc` 分配输出缓冲并把指针写入 `*(void **)buffer` |
+| `wine/0073-iphlpapi-Implement-GetOwnerModuleFromUdpEntry-and-Ge` | 导出并实现 `GetOwnerModuleFromUdpEntry` 与 `GetOwnerModuleFromUdp6Entry`（委托给已有的 `get_owner_module_from_pid()`），并在 `iphlpapi.h` 补充声明 |
 | `protonfixes/0051-protonfixes-Also-run-fixes-for-run-when-PROTONFIXES_` | 设了 `PROTONFIXES_RUN_VERB=1` 时，用 `proton run` 启动的程序也执行 protonfixes（`waitforexitandrun` 要先等 wineserver 退出，往运行中的会话里加程序只能用 `run`）；`PROTONFIXES_DISABLE` 仍然优先 |
 | `vkd3d-proton/we-0001-Iterate-frozen-loop-break-rewrites-until-no-frozen-loop` | dxil-spirv 生成非法的结构化控制流 |
 | `vkd3d-proton/0002-vkd3d-bound-present-waits-during-swapchain-drain` | （这一版没有：GE-Proton 直接带着原版）（GE）销毁交换链时等待呈现有上限，不再卡死 |

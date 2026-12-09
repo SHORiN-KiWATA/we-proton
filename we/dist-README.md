@@ -40,6 +40,10 @@ WE-Proton 是基于 GE-Proton 和 DW-Proton 的个人 Proton：以 GE-Proton（`
 | wine 0062、0063 | 虚拟网卡（加速器、VPN）删除后同名重建，程序仍然看到旧的那个：按名字查到已经不存在的网卡 |
 | wine 0065 | 高分辨率、高帧率的视频（如 4K 60 帧过场）黑屏或卡顿，声音照常：解码只用了一个 CPU 核 |
 | wine 0066–0069 | 叠在游戏画面上的半透明对话框（如发行商 SDK 的协议、登录框）不显示，游戏看起来是黑屏卡住（临时补丁，上游修复后会换掉） |
+| wine 0070 | 多线程使用内置 wintun 的 TUN 加速器/VPN 在收发约数千包后虚拟网卡永久断流（收发队列无锁竞态导致计数下溢及读等待线程死锁） |
+| wine 0071 | 传入出口网卡本地 IPv4 地址而非接口索引调用 `IP_UNICAST_IF` 的程序绑定出口失败，直连流量仍回环进虚拟网卡 |
+| wine 0072 | 使用 `DNS_CONFIG_FLAG_ALLOC` 调用 `DnsQueryConfig` 获取 DNS 配置的程序失败（返回 `ERROR_MORE_DATA`） |
+| wine 0073 | 查询 UDP 端口归属进程的程序因缺少 `GetOwnerModuleFromUdpEntry` / `GetOwnerModuleFromUdp6Entry` 导出而启动或运行失败 |
 | protonfixes 0051 | 前缀里已有程序在运行时，启动器用 `proton run` 再启动的游戏拿不到 protonfixes 的修正（例如绕开游戏自带的启动器），窗口可能出不来；启动器设 `PROTONFIXES_RUN_VERB=1` 后照常执行 |
 | vkd3d-proton 0001 | 部分 D3D12 着色器被翻译成非法的 SPIR-V，AMD 显卡（Mesa RADV）上直接崩溃 |
 
