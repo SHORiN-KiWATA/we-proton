@@ -1,0 +1,103 @@
+From afa9505cd31bc6660b52a28af2efba82e9822264 Mon Sep 17 00:00:00 2001
+From: Xunflash <b1007006749@gmail.com>
+Date: Thu, 10 Dec 2026 01:41:37 +0800
+Subject: [PATCH] ntdll: Fall back to matching local IPv4 address in
+ IP_UNICAST_IF.
+
+Some Windows callers pass an interface's local IPv4 address in network
+byte order to setsockopt(IPPROTO_IP, IP_UNICAST_IF) rather than an
+interface index in network byte order (0.0.0.x). When
+if_indextoname(ntohl(val)) fails, look up the matching AF_INET
+interface via getifaddrs() and use its interface index and name for
+IP_UNICAST_IF and SO_BINDTODEVICE.
+
+Co-Authored-By: Gemini 4 Neon <noreply@google.com>
+---
+ dlls/ntdll/unix/socket.c | 52 ++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 47 insertions(+), 5 deletions(-)
+
+diff --git a/dlls/ntdll/unix/socket.c b/dlls/ntdll/unix/socket.c
+index a83ff13..ecce94c 100644
+--- a/dlls/ntdll/unix/socket.c
++++ b/dlls/ntdll/unix/socket.c
+@@ -910,6 +910,8 @@ static BOOL is_icmp_over_dgram( int fd )
+     len = sizeof(val);
+     return !getsockopt( fd, SOL_SOCKET, SO_TYPE, (char *)&val, &len ) && val == SOCK_DGRAM;
+ #else
++    (void)addr;
++    (void)name;
+     return FALSE;
+ #endif
+ }
+@@ -1613,26 +1615,66 @@ static NTSTATUS do_setsockopt( HANDLE handle, IO_STATUS_BLOCK *io, int level,
+     return STATUS_SUCCESS;
+ }
+ 
++static BOOL find_ipv4_ifname( UINT32 addr, char name[IFNAMSIZ] )
++{
++#ifdef HAVE_IFADDRS_H
++    struct ifaddrs *ifaddrs, *ifaddr;
++    BOOL found = FALSE;
++
++    if (getifaddrs( &ifaddrs ) < 0) return FALSE;
++    for (ifaddr = ifaddrs; ifaddr; ifaddr = ifaddr->ifa_next)
++    {
++        const struct sockaddr_in *sin;
++
++        if (!ifaddr->ifa_addr || !ifaddr->ifa_name || ifaddr->ifa_addr->sa_family != AF_INET)
++            continue;
++        sin = (const struct sockaddr_in *)ifaddr->ifa_addr;
++        if (sin->sin_addr.s_addr != addr) continue;
++        if (strlen( ifaddr->ifa_name ) < IFNAMSIZ)
++        {
++            strcpy( name, ifaddr->ifa_name );
++            found = TRUE;
++        }
++        break;
++    }
++    freeifaddrs( ifaddrs );
++    return found;
++#else
++    return FALSE;
++#endif
++}
++
+ /* The IP_UNICAST_IF value is an interface index in network byte order. Linux's
+  * IP_UNICAST_IF only takes effect for UDP, so bind the socket to the interface
+  * as well: TCP then sends from that interface and picks its source address
+  * instead of following the routing table, which is what an application expects
+- * when a tunnel interface has been moved in front of it. */
++ * when a tunnel interface has been moved in front of it. Some callers pass a
++ * local IPv4 address instead of an interface index (as with IP_MULTICAST_IF);
++ * fall back to matching that address against the local interfaces. */
+ static NTSTATUS set_unicast_if( HANDLE handle, IO_STATUS_BLOCK *io, const void *in_buffer, ULONG in_size )
+ {
+     char name[IFNAMSIZ];
+-    int fd, needs_close = FALSE, index;
++    int fd, needs_close = FALSE;
++    UINT32 val, index, optval;
+     BOOL bound = FALSE, raw = FALSE;
+     NTSTATUS status;
+ 
+     if (in_size != sizeof(int)) return STATUS_INVALID_PARAMETER;
+-    index = ntohl( *(const int *)in_buffer );
++    memcpy( &val, in_buffer, sizeof(val) );
++    index = ntohl( val );
++    optval = val;
+     if (index == 0) name[0] = 0;
+-    else if (!if_indextoname( index, name )) return STATUS_INVALID_PARAMETER;
++    else if (!if_indextoname( index, name ))
++    {
++        if (!find_ipv4_ifname( val, name )) return STATUS_INVALID_PARAMETER;
++        index = if_nametoindex( name );
++        if (!index) return STATUS_INVALID_PARAMETER;
++        optval = htonl( index );
++    }
+ 
+     if ((status = server_get_unix_fd( handle, 0, &fd, &needs_close, NULL, NULL ))) return status;
+ 
+-    if (!setsockopt( fd, IPPROTO_IP, IP_UNICAST_IF, in_buffer, in_size )) raw = TRUE;
++    if (!setsockopt( fd, IPPROTO_IP, IP_UNICAST_IF, &optval, sizeof(optval) )) raw = TRUE;
+ 
+ #ifdef SO_BINDTODEVICE
+     /* Linux's IP_UNICAST_IF has no effect on TCP sockets, so also bind the
