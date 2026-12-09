@@ -1,0 +1,129 @@
+From bf009460099b9409c6132a3b88c661146bbf4f54 Mon Sep 17 00:00:00 2001
+From: Xunflash <b1007006749@gmail.com>
+Date: Thu, 10 Dec 2026 01:41:37 +0800
+Subject: [PATCH] dnsapi: Support DNS_CONFIG_FLAG_ALLOC in DnsQueryConfig.
+
+DnsQueryConfig ignored its flag parameter. When DNS_CONFIG_FLAG_ALLOC
+(0x1) is passed, callers supply a pointer variable in buffer and expect
+DnsQueryConfig to allocate the output buffer with LocalAlloc, store the
+pointer in *(void **)buffer, and ignore the input value of *len.
+
+Define DNS_CONFIG_FLAG_ALLOC in windns.h and handle it in
+DnsQueryConfig by querying the required size, allocating the buffer
+with LocalAlloc(LMEM_FIXED, ...), populating it, and returning the
+pointer through buffer.
+
+Co-Authored-By: Gemini 4 Neon <noreply@google.com>
+---
+ dlls/dnsapi/query.c | 70 +++++++++++++++++++++++++++++++++++----------
+ include/windns.h    |  2 ++
+ 2 files changed, 57 insertions(+), 15 deletions(-)
+
+diff --git a/dlls/dnsapi/query.c b/dlls/dnsapi/query.c
+index a28d98f..34ab936 100644
+--- a/dlls/dnsapi/query.c
++++ b/dlls/dnsapi/query.c
+@@ -366,19 +366,8 @@ err:
+     return ret;
+ }
+ 
+-/******************************************************************************
+- * DnsQueryConfig          [DNSAPI.@]
+- *
+- */
+-DNS_STATUS WINAPI DnsQueryConfig( DNS_CONFIG_TYPE config, DWORD flag, const WCHAR *adapter, void *reserved,
+-                                  void *buffer, DWORD *len )
++static DNS_STATUS query_config( DNS_CONFIG_TYPE config, void *buffer, DWORD *len )
+ {
+-    DNS_STATUS ret = ERROR_INVALID_PARAMETER;
+-
+-    TRACE( "(%d, %#lx, %s, %p, %p, %p)\n", config, flag, debugstr_w(adapter), reserved, buffer, len );
+-
+-    if (!len) return ERROR_INVALID_PARAMETER;
+-
+     switch (config)
+     {
+     case DnsConfigDnsServerList:
+@@ -413,7 +402,7 @@ DNS_STATUS WINAPI DnsQueryConfig( DNS_CONFIG_TYPE config, DWORD flag, const WCHA
+     case DnsConfigAdapterHostNameRegistrationEnabled:
+     case DnsConfigAddressRegistrationMaxCount:
+         FIXME( "unimplemented config type %d\n", config );
+-        break;
++        return ERROR_INVALID_PARAMETER;
+ 
+     case DnsConfigDnsServersUnspec:
+     {
+@@ -438,7 +427,58 @@ DNS_STATUS WINAPI DnsQueryConfig( DNS_CONFIG_TYPE config, DWORD flag, const WCHA
+     }
+     default:
+         WARN( "unknown config type: %d\n", config );
+-        break;
++        return ERROR_INVALID_PARAMETER;
+     }
+-    return ret;
++}
++
++static DNS_STATUS query_config_alloc( DNS_CONFIG_TYPE config, void *buffer, DWORD *len )
++{
++    DWORD size = 0, prev_size, alloc_size;
++    DNS_STATUS ret;
++    BOOL is_wide;
++    void *ptr;
++
++    if (!buffer) return ERROR_INVALID_PARAMETER;
++
++    is_wide = (config == DnsConfigHostName_W ||
++               config == DnsConfigFullHostName_W ||
++               config == DnsConfigPrimaryDomainName_W);
++
++    ret = query_config( config, NULL, &size );
++    if (ret != ERROR_SUCCESS && ret != ERROR_MORE_DATA && ret != ERROR_INSUFFICIENT_BUFFER)
++        return ret;
++
++    for (;;)
++    {
++        alloc_size = is_wide ? size * sizeof(WCHAR) : size;
++        if (!(ptr = LocalAlloc( LMEM_FIXED, alloc_size ? alloc_size : 1 )))
++            return ERROR_NOT_ENOUGH_MEMORY;
++
++        prev_size = size;
++        ret = query_config( config, ptr, &size );
++        if (!ret)
++        {
++            *(void **)buffer = ptr;
++            *len = size;
++            return ERROR_SUCCESS;
++        }
++
++        LocalFree( ptr );
++        if ((ret != ERROR_MORE_DATA && ret != ERROR_INSUFFICIENT_BUFFER) || size <= prev_size)
++            return ret;
++    }
++}
++
++/******************************************************************************
++ * DnsQueryConfig          [DNSAPI.@]
++ *
++ */
++DNS_STATUS WINAPI DnsQueryConfig( DNS_CONFIG_TYPE config, DWORD flag, const WCHAR *adapter, void *reserved,
++                                  void *buffer, DWORD *len )
++{
++    TRACE( "(%d, %#lx, %s, %p, %p, %p)\n", config, flag, debugstr_w(adapter), reserved, buffer, len );
++
++    if (!len) return ERROR_INVALID_PARAMETER;
++    if (flag & DNS_CONFIG_FLAG_ALLOC) return query_config_alloc( config, buffer, len );
++    return query_config( config, buffer, len );
+ }
+diff --git a/include/windns.h b/include/windns.h
+index b1bc723..59b283a 100644
+--- a/include/windns.h
++++ b/include/windns.h
+@@ -172,6 +172,8 @@ typedef enum _DNS_CONFIG_TYPE
+     DnsConfigDnsServersIpv6
+ } DNS_CONFIG_TYPE;
+ 
++#define DNS_CONFIG_FLAG_ALLOC   0x00000001
++
+ typedef enum _DnsSection
+ {
+     DnsSectionQuestion,
