@@ -44,6 +44,10 @@
 | wine 0063（PR #1） | 0062 的核对对每条路由都做一遍，路由很多时枚举和增删路由慢好几倍；一次枚举里每个接口只核对一次 | `0063-route-interface-cache/` |
 | wine 0065 | 影之刃零的过场 CG（4K 60 帧）全程黑屏、声音字幕照常：低延迟模式下 H.264 只开切片多线程，单切片视频只用一个核，解码跟不上；打开帧多线程 | `0065-winedmo-h264-frame-threading/` |
 | wine 0066–0069（临时，等 DW-Proton 上游的修复） | 《蓝色星原：旅谣》进游戏后整屏黑、点不了：发行商 SDK 的协议/登录对话框是一个 `SetParent` 进游戏窗口的分层弹窗，淡入显示；Wine 没有把分层子窗口叠到父窗口的 3D 画面上，只改不透明度的 `UpdateLayeredWindow` 也被忽略。X11 驱动在每帧上混合，Wayland 驱动交给合成器 | `0066-layered-child-over-client-surface/` |
+| wine 0070 | 内置 wintun 的收发链表、字节计数与 `scratch` 缓冲未加锁，多线程并发收发下 `rx_bytes` 无符号下溢且 `read_wait_thread` 存在丢失唤醒死锁，虚拟网卡短时间后永久断流 | `0070-wintun-session-thread-safety/` |
+| wine 0071 | 部分程序调用 `setsockopt(IP_UNICAST_IF)` 传入出口网卡的本地 IPv4 地址而非接口索引，`if_indextoname` 失败导致未绑定出口设备、出站包回环进虚拟网卡；失败时回退 `getifaddrs()` 按 IPv4 反查接口 | `0071-ip-unicast-if-ipv4-fallback/` |
+| wine 0072 | `DnsQueryConfig` 忽略 `DNS_CONFIG_FLAG_ALLOC`，传入指针槽大小（或 0）查询系统 DNS 列表时返回 `ERROR_MORE_DATA`；补齐宏定义并用 `LocalAlloc` 分配返回指针 | `0072-dnsapi-query-config-alloc/` |
+| wine 0073 | `iphlpapi` 缺少 `GetOwnerModuleFromUdpEntry` 与 `GetOwnerModuleFromUdp6Entry` 导出，按进程归属查询 UDP 端口表的程序导入失败；直接复用 `get_owner_module_from_pid()` 补齐 | `0073-iphlpapi-udp-owner-module/` |
 | protonfixes 0051 | 前缀里已有程序在运行时，再用 `proton run` 加入的游戏拿不到 protonfixes 的修正：《战锤40K：暗潮》的修正是绕开启动器，没绕开时启动器把游戏隐藏启动，窗口出不来；设 `PROTONFIXES_RUN_VERB=1` 时 `run` 也执行修正 | `0051-protonfixes-run-verb/` |
 | vkd3d-proton 0001 | dxil-spirv 生成非法的结构化控制流，RADV 拒绝后崩溃 | `vkd3d-0001-dxil-spirv-loop-breaks/` |
 

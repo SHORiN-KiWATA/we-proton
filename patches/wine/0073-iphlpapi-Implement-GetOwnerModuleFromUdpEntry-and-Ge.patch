@@ -1,0 +1,84 @@
+From 320d3f6de3226f97de748e8f5479136c754ea869 Mon Sep 17 00:00:00 2001
+From: Xunflash <b1007006749@gmail.com>
+Date: Thu, 10 Dec 2026 01:41:37 +0800
+Subject: [PATCH] iphlpapi: Implement GetOwnerModuleFromUdpEntry and
+ GetOwnerModuleFromUdp6Entry.
+
+GetOwnerModuleFromTcpEntry and GetOwnerModuleFromTcp6Entry already
+delegate to get_owner_module_from_pid(). Export and implement the
+matching UDP functions GetOwnerModuleFromUdpEntry and
+GetOwnerModuleFromUdp6Entry in the same way, and declare them in
+iphlpapi.h.
+
+Co-Authored-By: Gemini 4 Neon <noreply@google.com>
+---
+ dlls/iphlpapi/iphlpapi.spec   |  4 ++--
+ dlls/iphlpapi/iphlpapi_main.c | 26 ++++++++++++++++++++++++++
+ include/iphlpapi.h            |  2 ++
+ 3 files changed, 30 insertions(+), 2 deletions(-)
+
+diff --git a/dlls/iphlpapi/iphlpapi.spec b/dlls/iphlpapi/iphlpapi.spec
+index 84ab44c..d905ffb 100644
+--- a/dlls/iphlpapi/iphlpapi.spec
++++ b/dlls/iphlpapi/iphlpapi.spec
+@@ -125,8 +125,8 @@
+ #@ stub GetOwnerModuleFromPidAndInfo
+ @ stdcall GetOwnerModuleFromTcp6Entry( ptr long ptr ptr )
+ @ stdcall GetOwnerModuleFromTcpEntry( ptr long ptr ptr )
+-#@ stub GetOwnerModuleFromUdp6Entry
+-#@ stub GetOwnerModuleFromUdpEntry
++@ stdcall GetOwnerModuleFromUdp6Entry( ptr long ptr ptr )
++@ stdcall GetOwnerModuleFromUdpEntry( ptr long ptr ptr )
+ @ stdcall GetPerAdapterInfo( long ptr ptr )
+ @ stdcall GetPerTcp6ConnectionEStats( ptr long ptr long long ptr long long ptr long long )
+ #@ stub GetPerTcp6ConnectionStats
+diff --git a/dlls/iphlpapi/iphlpapi_main.c b/dlls/iphlpapi/iphlpapi_main.c
+index dbac6e7..54aa657 100644
+--- a/dlls/iphlpapi/iphlpapi_main.c
++++ b/dlls/iphlpapi/iphlpapi_main.c
+@@ -3486,6 +3486,32 @@ DWORD WINAPI GetOwnerModuleFromTcp6Entry( PMIB_TCP6ROW_OWNER_MODULE entry, TCPIP
+     return get_owner_module_from_pid( class, buffer, size, entry->dwOwningPid );
+ }
+ 
++/******************************************************************
++ *    GetOwnerModuleFromUdpEntry (IPHLPAPI.@)
++ */
++DWORD WINAPI GetOwnerModuleFromUdpEntry( PMIB_UDPROW_OWNER_MODULE entry, TCPIP_OWNER_MODULE_INFO_CLASS class,
++                                         void *buffer, DWORD *size )
++{
++    TRACE( "entry %p, class %d, buffer %p, size %p.\n", entry, class, buffer, size );
++
++    if (!entry) return ERROR_INVALID_PARAMETER;
++
++    return get_owner_module_from_pid( class, buffer, size, entry->dwOwningPid );
++}
++
++/******************************************************************
++ *    GetOwnerModuleFromUdp6Entry (IPHLPAPI.@)
++ */
++DWORD WINAPI GetOwnerModuleFromUdp6Entry( PMIB_UDP6ROW_OWNER_MODULE entry, TCPIP_OWNER_MODULE_INFO_CLASS class,
++                                         void *buffer, DWORD *size )
++{
++    TRACE( "entry %p, class %d, buffer %p, size %p.\n", entry, class, buffer, size );
++
++    if (!entry) return ERROR_INVALID_PARAMETER;
++
++    return get_owner_module_from_pid( class, buffer, size, entry->dwOwningPid );
++}
++
+ /******************************************************************
+  *    GetTcpTable (IPHLPAPI.@)
+  *
+diff --git a/include/iphlpapi.h b/include/iphlpapi.h
+index ca280a6..108589b 100644
+--- a/include/iphlpapi.h
++++ b/include/iphlpapi.h
+@@ -68,6 +68,8 @@ IPHLPAPI_DLL_LINKAGE DWORD WINAPI GetIcmpStatistics(PMIB_ICMP pStats);
+ IPHLPAPI_DLL_LINKAGE DWORD WINAPI GetIcmpStatisticsEx(PMIB_ICMP_EX pStats, DWORD dwFamily);
+ IPHLPAPI_DLL_LINKAGE DWORD WINAPI GetOwnerModuleFromTcp6Entry(PMIB_TCP6ROW_OWNER_MODULE entry, TCPIP_OWNER_MODULE_INFO_CLASS class, void *info, DWORD *size);
+ IPHLPAPI_DLL_LINKAGE DWORD WINAPI GetOwnerModuleFromTcpEntry(PMIB_TCPROW_OWNER_MODULE entry, TCPIP_OWNER_MODULE_INFO_CLASS class, void *info, DWORD *size);
++IPHLPAPI_DLL_LINKAGE DWORD WINAPI GetOwnerModuleFromUdp6Entry(PMIB_UDP6ROW_OWNER_MODULE entry, TCPIP_OWNER_MODULE_INFO_CLASS class, void *info, DWORD *size);
++IPHLPAPI_DLL_LINKAGE DWORD WINAPI GetOwnerModuleFromUdpEntry(PMIB_UDPROW_OWNER_MODULE entry, TCPIP_OWNER_MODULE_INFO_CLASS class, void *info, DWORD *size);
+ IPHLPAPI_DLL_LINKAGE DWORD WINAPI GetTcpStatistics(PMIB_TCPSTATS pStats);
+ IPHLPAPI_DLL_LINKAGE DWORD WINAPI GetTcpStatisticsEx(PMIB_TCPSTATS pStats, DWORD dwFamily);
+ IPHLPAPI_DLL_LINKAGE ULONG WINAPI GetPerTcpConnectionEStats(MIB_TCPROW *row, TCP_ESTATS_TYPE stats, UCHAR *rw, ULONG rw_version,
