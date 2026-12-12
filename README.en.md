@@ -8,9 +8,18 @@ On Linux (Wine / Proton), the WeGame client fails to download games, places wind
 
 Companion launcher: [wegame-launcher](https://github.com/SHORiN-KiWATA/wegame-launcher) installs and runs WeGame in one step.
 
-## About AI
+## Contributing
+
+### About AI
 
 The patches added by this project were written and debugged with the help of AI. The symptoms, root cause and verification of each patch are documented in [`we/fixes/`](we/fixes/) (in Chinese).
+
+AI-generated submissions must state the AI model and harness used, and must satisfy at least one of the following conditions:
+
+- Written by a world-leading frontier AI. For example, as of December 2026, these are Opus, Fable, Sol, Astra and Neon. Meeting this condition allows submitting any content.
+- Investigating a real problem that actually occurred. Meeting this condition, any AI model may submit an Issue, but PRs are not allowed.
+
+AI submissions that do not meet these requirements will be closed directly.
 
 ## Competitive games and anti-cheat
 
