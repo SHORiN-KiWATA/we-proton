@@ -1,0 +1,14 @@
+API default gateway=198.51.100.1
+API default gateway=192.0.2.1
+API routes=7 defaults=2
+COMMAND print 0.0.0.0
+COMMAND default gateway=198.51.100.1
+COMMAND default gateway=192.0.2.1
+PASS exit=0 defaults=2 expected=2 unmatched=0 other_ipv4=0 nonzero_destinations=0
+COMMAND print
+COMMAND default gateway=198.51.100.1
+COMMAND default gateway=192.0.2.1
+PASS exit=0 defaults=2 expected=2 unmatched=0 other_ipv4=5 nonzero_destinations=5
+COMMAND unknown-command
+PASS exit=1 diagnostic=present
+RESULT failures=0

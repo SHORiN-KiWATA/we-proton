@@ -1,0 +1,12 @@
+API default gateway=192.0.2.1
+API routes=4 defaults=1
+COMMAND print 0.0.0.0
+ERROR CreateProcessW win32=2
+FAIL command output unavailable
+COMMAND print
+ERROR CreateProcessW win32=2
+FAIL command output unavailable
+COMMAND unknown-command
+ERROR CreateProcessW win32=2
+FAIL exit=0 diagnostic=missing
+RESULT failures=3

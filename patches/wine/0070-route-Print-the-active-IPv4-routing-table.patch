@@ -1,0 +1,309 @@
+From 4a397d0bbb2762c2e73f2bf15c09bfd78b0d4774 Mon Sep 17 00:00:00 2001
+From: shorinkiwata <fcl709@outlook.com>
+Date: Sat, 12 Dec 2026 16:41:20 +0900
+Subject: [PATCH] route: Print the active IPv4 routing table.
+
+Programs invoke route print 0.0.0.0 to discover the default gateway.
+Provide the command for IPv4 lookups, including destination filtering,
+and use IP Helper for the forwarding table and interface information.
+Print the combined metric and order matching routes by it so that
+the preferred gateway precedes higher-cost alternatives.
+
+Co-Authored-By: OpenAI Codex <noreply@openai.com>
+---
+ configure.ac               |   1 +
+ programs/route/Makefile.in |   7 +
+ programs/route/route.c     | 258 +++++++++++++++++++++++++++++++++++++
+ 3 files changed, 266 insertions(+)
+ create mode 100644 programs/route/Makefile.in
+ create mode 100644 programs/route/route.c
+
+diff --git a/configure.ac b/configure.ac
+index 265e216c0bf..5c734b41597 100644
+--- a/configure.ac
++++ b/configure.ac
+@@ -3700,6 +3700,7 @@ WINE_CONFIG_MAKEFILE(programs/regini)
+ WINE_CONFIG_MAKEFILE(programs/regsvcs)
+ WINE_CONFIG_MAKEFILE(programs/regsvr32)
+ WINE_CONFIG_MAKEFILE(programs/robocopy)
++WINE_CONFIG_MAKEFILE(programs/route)
+ WINE_CONFIG_MAKEFILE(programs/rpcss)
+ WINE_CONFIG_MAKEFILE(programs/runas)
+ WINE_CONFIG_MAKEFILE(programs/rundll.exe16)
+diff --git a/programs/route/Makefile.in b/programs/route/Makefile.in
+new file mode 100644
+index 00000000000..37700e21b1d
+--- /dev/null
++++ b/programs/route/Makefile.in
+@@ -0,0 +1,7 @@
++MODULE    = route.exe
++IMPORTS   = iphlpapi ws2_32
++
++EXTRADLLFLAGS = -mconsole -municode
++
++SOURCES = \
++	route.c
+diff --git a/programs/route/route.c b/programs/route/route.c
+new file mode 100644
+index 00000000000..ffe4a6cf2ef
+--- /dev/null
++++ b/programs/route/route.c
+@@ -0,0 +1,258 @@
++/*
++ * IP routing table utility
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with this library; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
++ */
++
++#include <stdarg.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <wchar.h>
++#include <winsock2.h>
++#include <ws2tcpip.h>
++#include <windows.h>
++#include <iphlpapi.h>
++#include <netioapi.h>
++
++static const WCHAR separator[] =
++    L"===========================================================================\r\n";
++
++static void route_printf( DWORD handle, const WCHAR *format, ... )
++{
++    WCHAR buffer[IF_MAX_STRING_SIZE + 128];
++    char bytes[4 * ARRAY_SIZE(buffer)];
++    HANDLE output = GetStdHandle( handle );
++    DWORD written;
++    int len;
++    va_list args;
++
++    va_start( args, format );
++    len = vswprintf( buffer, ARRAY_SIZE(buffer), format, args );
++    va_end( args );
++    if (len <= 0 || (unsigned int)len >= ARRAY_SIZE(buffer)) return;
++
++    if (!WriteConsoleW( output, buffer, len, &written, NULL ))
++    {
++        len = WideCharToMultiByte( CP_OEMCP, 0, buffer, len, bytes, sizeof(bytes), NULL, NULL );
++        if (len) WriteFile( output, bytes, len, &written, NULL );
++    }
++}
++
++static ULONG ipv4_mask( unsigned int prefix )
++{
++    return prefix ? htonl( ~0u << (32 - prefix) ) : 0;
++}
++
++static BOOL match_destination( const WCHAR *pattern, const WCHAR *destination )
++{
++    const WCHAR *star = NULL, *retry = NULL;
++
++    if (!pattern) return TRUE;
++    while (*destination)
++    {
++        if (*pattern == '*')
++        {
++            star = ++pattern;
++            retry = destination;
++        }
++        else if (*pattern == *destination || *pattern == '?')
++        {
++            pattern++;
++            destination++;
++        }
++        else if (star)
++        {
++            pattern = star;
++            destination = ++retry;
++        }
++        else return FALSE;
++    }
++    while (*pattern == '*') pattern++;
++    return !*pattern;
++}
++
++static IN_ADDR route_interface_address( const MIB_IPFORWARD_ROW2 *route,
++                                        const MIB_UNICASTIPADDRESS_TABLE *addresses )
++{
++    const MIB_UNICASTIPADDRESS_ROW *best = NULL;
++    IN_ADDR target = route->NextHop.Ipv4.sin_addr, address = {0};
++    int best_prefix = -2;
++    unsigned int i;
++
++    if (!target.s_addr) target = route->DestinationPrefix.Prefix.Ipv4.sin_addr;
++    for (i = 0; addresses && i < addresses->NumEntries; i++)
++    {
++        const MIB_UNICASTIPADDRESS_ROW *row = &addresses->Table[i];
++        int prefix = -1;
++        ULONG mask;
++
++        if (row->InterfaceLuid.Value != route->InterfaceLuid.Value ||
++            row->Address.si_family != AF_INET || !row->Address.Ipv4.sin_addr.s_addr) continue;
++        if (row->DadState != IpDadStatePreferred && row->DadState != IpDadStateDeprecated) continue;
++        if (row->OnLinkPrefixLength <= 32)
++        {
++            mask = ipv4_mask( row->OnLinkPrefixLength );
++            if (!((row->Address.Ipv4.sin_addr.s_addr ^ target.s_addr) & mask))
++                prefix = row->OnLinkPrefixLength;
++        }
++        if (row->Address.Ipv4.sin_addr.s_addr == target.s_addr) prefix = 32;
++        if (!best || prefix > best_prefix || (prefix == best_prefix && best->SkipAsSource && !row->SkipAsSource))
++        {
++            best = row;
++            best_prefix = prefix;
++        }
++    }
++    if (best) address = best->Address.Ipv4.sin_addr;
++    return address;
++}
++
++static ULONG route_metric( const MIB_IPFORWARD_ROW2 *route, const MIB_IPINTERFACE_TABLE *interfaces )
++{
++    ULONG metric = route->Metric, if_metric = 0;
++    unsigned int i;
++
++    /* Wine leaves the metric of its synthesized loopback routes unspecified. */
++    if (metric == ~0u) metric = 0;
++    for (i = 0; interfaces && i < interfaces->NumEntries; i++)
++    {
++        const MIB_IPINTERFACE_ROW *row = &interfaces->Table[i];
++
++        if (row->InterfaceLuid.Value != route->InterfaceLuid.Value) continue;
++        if (row->Metric != ~0u) if_metric = row->Metric;
++        break;
++    }
++    return metric + min( if_metric, ~0u - metric );
++}
++
++static int __cdecl compare_routes( const void *left, const void *right )
++{
++    const MIB_IPFORWARD_ROW2 *a = left, *b = right;
++    ULONG a_dest = ntohl( a->DestinationPrefix.Prefix.Ipv4.sin_addr.s_addr );
++    ULONG b_dest = ntohl( b->DestinationPrefix.Prefix.Ipv4.sin_addr.s_addr );
++
++    if (a_dest != b_dest) return a_dest < b_dest ? -1 : 1;
++    if (a->DestinationPrefix.PrefixLength != b->DestinationPrefix.PrefixLength)
++        return a->DestinationPrefix.PrefixLength - b->DestinationPrefix.PrefixLength;
++    if (a->Metric != b->Metric) return a->Metric < b->Metric ? -1 : 1;
++    if (a->InterfaceIndex != b->InterfaceIndex) return a->InterfaceIndex < b->InterfaceIndex ? -1 : 1;
++    return 0;
++}
++
++static void print_interfaces( const MIB_IF_TABLE2 *interfaces )
++{
++    unsigned int i, j;
++
++    route_printf( STD_OUTPUT_HANDLE, L"%lsInterface List\r\n", separator );
++    for (i = 0; i < interfaces->NumEntries; i++)
++    {
++        const MIB_IF_ROW2 *row = &interfaces->Table[i];
++        WCHAR physical[3 * IF_MAX_PHYS_ADDRESS_LENGTH + 1] = {0};
++        unsigned int length = min( row->PhysicalAddressLength, IF_MAX_PHYS_ADDRESS_LENGTH );
++
++        for (j = 0; j < length; j++)
++            swprintf( physical + 3 * j, 4, L"%02x%lc", row->PhysicalAddress[j], j + 1 == length ? '.' : ' ' );
++        route_printf( STD_OUTPUT_HANDLE, L"%3lu...%ls%.*ls%ls\r\n", row->InterfaceIndex, physical,
++                      max( 0, 24 - (int)(3 * length) ), L"........................",
++                      row->Description[0] ? row->Description : row->Alias );
++    }
++    route_printf( STD_OUTPUT_HANDLE, L"%ls\r\n", separator );
++}
++
++static BOOL print_route( const MIB_IPFORWARD_ROW2 *route, const MIB_UNICASTIPADDRESS_TABLE *addresses,
++                         const WCHAR *pattern )
++{
++    WCHAR dest[INET_ADDRSTRLEN], netmask[INET_ADDRSTRLEN], gateway[INET_ADDRSTRLEN], iface[INET_ADDRSTRLEN];
++    IN_ADDR next_hop = route->NextHop.Ipv4.sin_addr, destination = route->DestinationPrefix.Prefix.Ipv4.sin_addr;
++    unsigned int prefix = route->DestinationPrefix.PrefixLength;
++    IN_ADDR mask, address;
++
++    if (route->DestinationPrefix.Prefix.si_family != AF_INET || prefix > 32) return FALSE;
++    InetNtopW( AF_INET, &destination, dest, ARRAY_SIZE(dest) );
++    if (!match_destination( pattern, dest )) return FALSE;
++
++    mask.s_addr = ipv4_mask( prefix );
++    address = route_interface_address( route, addresses );
++    InetNtopW( AF_INET, &mask, netmask, ARRAY_SIZE(netmask) );
++    InetNtopW( AF_INET, &address, iface, ARRAY_SIZE(iface) );
++    if (next_hop.s_addr) InetNtopW( AF_INET, &next_hop, gateway, ARRAY_SIZE(gateway) );
++    route_printf( STD_OUTPUT_HANDLE, L"%20ls  %15ls  %15ls  %15ls  %6lu\r\n", dest, netmask,
++                  next_hop.s_addr ? gateway : L"On-link", iface, route->Metric );
++    return TRUE;
++}
++
++static int print_routes( const WCHAR *pattern )
++{
++    MIB_UNICASTIPADDRESS_TABLE *addresses = NULL;
++    MIB_IPINTERFACE_TABLE *ip_interfaces = NULL;
++    MIB_IPFORWARD_TABLE2 *routes;
++    MIB_IF_TABLE2 *interfaces;
++    unsigned int i;
++    BOOL printed = FALSE;
++    DWORD ret;
++
++    if ((ret = GetIpForwardTable2( AF_INET, &routes )))
++    {
++        route_printf( STD_ERROR_HANDLE, L"Unable to query the IPv4 routing table (error %lu).\r\n", ret );
++        return 1;
++    }
++
++    if (!GetIfTable2( &interfaces ))
++    {
++        print_interfaces( interfaces );
++        FreeMibTable( interfaces );
++    }
++    if (GetUnicastIpAddressTable( AF_INET, &addresses )) addresses = NULL;
++    if (GetIpInterfaceTable( AF_INET, &ip_interfaces )) ip_interfaces = NULL;
++    /* Sort equal destinations by the same combined metric we print. */
++    for (i = 0; i < routes->NumEntries; i++)
++        routes->Table[i].Metric = route_metric( &routes->Table[i], ip_interfaces );
++    qsort( routes->Table, routes->NumEntries, sizeof(routes->Table[0]), compare_routes );
++
++    route_printf( STD_OUTPUT_HANDLE, L"IPv4 Route Table\r\n%lsActive Routes:\r\n", separator );
++    route_printf( STD_OUTPUT_HANDLE, L"Network Destination        Netmask          Gateway       Interface  Metric\r\n" );
++    for (i = 0; i < routes->NumEntries; i++)
++        if (print_route( &routes->Table[i], addresses, pattern )) printed = TRUE;
++    if (!printed) route_printf( STD_OUTPUT_HANDLE, L"  None\r\n" );
++    route_printf( STD_OUTPUT_HANDLE, L"%ls", separator );
++
++    FreeMibTable( ip_interfaces );
++    FreeMibTable( addresses );
++    FreeMibTable( routes );
++    return 0;
++}
++
++int __cdecl wmain( int argc, WCHAR *argv[] )
++{
++    const WCHAR *pattern = NULL;
++    BOOL ipv4 = FALSE, print = FALSE;
++    int i;
++
++    if (argc == 2 && !wcscmp( argv[1], L"/?" ))
++    {
++        route_printf( STD_OUTPUT_HANDLE, L"Usage: route [-4] PRINT [destination]\r\n" );
++        return 0;
++    }
++    for (i = 1; i < argc; i++)
++    {
++        if (!ipv4 && !wcscmp( argv[i], L"-4" )) ipv4 = TRUE;
++        else if (!print && !lstrcmpiW( argv[i], L"print" )) print = TRUE;
++        else if (print && !pattern && argv[i][0] != '-' && argv[i][0] != '/') pattern = argv[i];
++        else break;
++    }
++    if (i == argc && print) return print_routes( pattern );
++
++    route_printf( STD_ERROR_HANDLE, L"Usage: route [-4] PRINT [destination]\r\n" );
++    return 1;
++}

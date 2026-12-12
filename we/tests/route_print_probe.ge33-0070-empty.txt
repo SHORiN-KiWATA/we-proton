@@ -1,0 +1,8 @@
+API routes=3 defaults=0
+COMMAND print 0.0.0.0
+PASS exit=0 defaults=0 expected=0 unmatched=0 other_ipv4=0 nonzero_destinations=0
+COMMAND print
+PASS exit=0 defaults=0 expected=0 unmatched=0 other_ipv4=3 nonzero_destinations=3
+COMMAND unknown-command
+PASS exit=1 diagnostic=present
+RESULT failures=0

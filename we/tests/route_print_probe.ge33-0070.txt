@@ -1,0 +1,11 @@
+API default gateway=192.0.2.1
+API routes=4 defaults=1
+COMMAND print 0.0.0.0
+COMMAND default gateway=192.0.2.1
+PASS exit=0 defaults=1 expected=1 unmatched=0 other_ipv4=0 nonzero_destinations=0
+COMMAND print
+COMMAND default gateway=192.0.2.1
+PASS exit=0 defaults=1 expected=1 unmatched=0 other_ipv4=3 nonzero_destinations=3
+COMMAND unknown-command
+PASS exit=1 diagnostic=present
+RESULT failures=0
