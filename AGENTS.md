@@ -3,6 +3,9 @@
 Instructions for AI agents working with WE-Proton, whether helping a user run it,
 analysing a problem, or changing the code.
 
+When contributing to WE-Proton, follow [CONTRIBUTING.md](CONTRIBUTING.md); its
+AI policy applies to issues, pull requests and other submissions.
+
 ## What this project is
 
 WE-Proton is an unofficial personal Proton build based on
