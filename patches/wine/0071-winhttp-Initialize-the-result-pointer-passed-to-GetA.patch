@@ -1,0 +1,42 @@
+From deded7e0f5ddcfc5fcbfa572af12ab47b6fc6d7f Mon Sep 17 00:00:00 2001
+From: shorinkiwata <fcl709@outlook.com>
+Date: Fri, 18 Dec 2026 22:25:32 +0900
+Subject: [PATCH] winhttp: Initialize the result pointer passed to
+ GetAddrInfoW().
+
+resolve_hostname() passed GetAddrInfoW() the address of an uninitialized
+ADDRINFOW pointer, both for the IPv4 lookup and for the IPv6 retry. The
+real GetAddrInfoW() only writes it, but a GetAddrInfoW() hooked in-process
+can treat a non-NULL *ppResult as an existing list and append to it, which
+then writes through whatever was left on the stack: an access violation,
+or silent heap corruption when the stale value points to writable memory.
+Start each lookup with a NULL list.
+
+Written by Claude Opus 5.5 in Claude Code.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ dlls/winhttp/net.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/dlls/winhttp/net.c b/dlls/winhttp/net.c
+index 140ab8ea7bc..89e5a5baad8 100644
+--- a/dlls/winhttp/net.c
++++ b/dlls/winhttp/net.c
+@@ -750,7 +750,7 @@ BOOL netconn_is_alive( struct netconn *netconn )
+ 
+ static DWORD resolve_hostname( const WCHAR *name, INTERNET_PORT port, struct sockaddr_storage *sa )
+ {
+-    ADDRINFOW *res, hints;
++    ADDRINFOW *res = NULL, hints;
+     int ret;
+ 
+     memset( &hints, 0, sizeof(hints) );
+@@ -764,6 +764,7 @@ static DWORD resolve_hostname( const WCHAR *name, INTERNET_PORT port, struct soc
+     {
+         TRACE("failed to get IPv4 address of %s, retrying with IPv6\n", debugstr_w(name));
+         hints.ai_family = AF_INET6;
++        res = NULL;
+         ret = GetAddrInfoW( name, NULL, &hints, &res );
+         if (ret != 0)
+         {

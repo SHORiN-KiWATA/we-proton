@@ -1,0 +1,53 @@
+32-bit, Windows, append hook
+hook ws2_32.dll!GetAddrInfoW: installed
+hook ws2_32.dll!GetAddrInfoExW: installed
+hook ws2_32.dll!getaddrinfo: installed
+hook dnsapi.dll!DnsQuery_W: installed
+hook dnsapi.dll!DnsQueryEx: installed
+
+sync localhost
+  [sync] GetAddrInfoExW from webio.dll: node "localhost" hints flags 0x20002 family AF_UNSPEC overlapped yes *ppResult on entry NULL
+    -> 997
+  [sync] DnsQueryEx from mswsock.dll: name "localhost"
+  [sync] DnsQueryEx from mswsock.dll: name "localhost"
+  WinHttpSendRequest -> 0 err 12029
+async localhost
+  WinHttpSendRequest -> 1 err 0
+  [async] GetAddrInfoExW from webio.dll: node "localhost" hints flags 0x20002 family AF_UNSPEC overlapped yes *ppResult on entry NULL
+    -> 997
+  [async] DnsQueryEx from mswsock.dll: name "localhost"
+  completion: REQUEST_ERROR 12029
+
+sync example.com
+  [sync] GetAddrInfoExW from webio.dll: node "example.com" hints flags 0x20002 family AF_UNSPEC overlapped yes *ppResult on entry NULL
+    -> 997
+  [sync] DnsQueryEx from mswsock.dll: name "example.com"
+  [sync] DnsQueryEx from mswsock.dll: name "example.com"
+  WinHttpSendRequest -> 1 err 0
+async example.com
+  WinHttpSendRequest -> 1 err 0
+  [async] GetAddrInfoExW from webio.dll: node "example.com" hints flags 0x20002 family AF_UNSPEC overlapped yes *ppResult on entry NULL
+    -> 997
+  [async] DnsQueryEx from mswsock.dll: name "example.com"
+  completion: SENDREQUEST_COMPLETE
+
+sync nonexistent.invalid
+  [sync] GetAddrInfoExW from webio.dll: node "nonexistent.invalid" hints flags 0x20002 family AF_UNSPEC overlapped yes *ppResult on entry NULL
+    -> 997
+  [sync] DnsQueryEx from mswsock.dll: name "nonexistent.invalid"
+  [sync] DnsQueryEx from mswsock.dll: name "nonexistent.invalid"
+  WinHttpSendRequest -> 0 err 12007
+async nonexistent.invalid
+  WinHttpSendRequest -> 1 err 0
+  [async] GetAddrInfoExW from webio.dll: node "nonexistent.invalid" hints flags 0x20002 family AF_UNSPEC overlapped yes *ppResult on entry NULL
+    -> 997
+  [async] DnsQueryEx from mswsock.dll: name "nonexistent.invalid"
+  [async] DnsQueryEx from mswsock.dll: name "nonexistent.invalid"
+  completion: REQUEST_ERROR 12007
+
+sync 127.0.0.1
+  WinHttpSendRequest -> 0 err 12029
+async 127.0.0.1
+  WinHttpSendRequest -> 1 err 0
+  completion: REQUEST_ERROR 12029
+RESULT done
