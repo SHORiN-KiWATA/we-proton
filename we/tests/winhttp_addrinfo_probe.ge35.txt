@@ -1,0 +1,52 @@
+64-bit, Wine, logging hook
+hook ws2_32.dll!GetAddrInfoW: installed
+hook ws2_32.dll!GetAddrInfoExW: installed
+hook ws2_32.dll!getaddrinfo: installed
+hook dnsapi.dll!DnsQuery_W: installed
+hook dnsapi.dll!DnsQueryEx: installed
+
+sync localhost
+  [sync] GetAddrInfoW from winhttp.dll: node "localhost" service NULL hints flags 0 family AF_INET *ppResult on entry NULL
+    -> 0
+  WinHttpSendRequest -> 0 err 12029
+async localhost
+  WinHttpSendRequest -> 1 err 0
+  [async] GetAddrInfoW from winhttp.dll: node "localhost" service NULL hints flags 0 family AF_INET *ppResult on entry NULL
+    -> 0
+  completion: REQUEST_ERROR 12029
+
+sync example.com
+  [sync] GetAddrInfoW from winhttp.dll: node "example.com" service NULL hints flags 0 family AF_INET *ppResult on entry NULL
+    -> 0
+  WinHttpSendRequest -> 1 err 0
+async example.com
+  WinHttpSendRequest -> 1 err 0
+  [async] GetAddrInfoW from winhttp.dll: node "example.com" service NULL hints flags 0 family AF_INET *ppResult on entry NULL
+    -> 0
+  completion: SENDREQUEST_COMPLETE
+
+sync nonexistent.invalid
+  [sync] GetAddrInfoW from winhttp.dll: node "nonexistent.invalid" service NULL hints flags 0 family AF_INET *ppResult on entry NULL
+    -> 11001
+  [sync] GetAddrInfoW from winhttp.dll: node "nonexistent.invalid" service NULL hints flags 0 family AF_INET6 *ppResult on entry NULL
+    -> 11001
+  WinHttpSendRequest -> 0 err 12007
+async nonexistent.invalid
+  WinHttpSendRequest -> 1 err 0
+  [async] GetAddrInfoW from winhttp.dll: node "nonexistent.invalid" service NULL hints flags 0 family AF_INET *ppResult on entry NULL
+    -> 11001
+  [async] GetAddrInfoW from winhttp.dll: node "nonexistent.invalid" service NULL hints flags 0 family AF_INET6 *ppResult on entry NULL
+    -> 11001
+  completion: REQUEST_ERROR 12007
+
+sync 127.0.0.1
+  [sync] GetAddrInfoW from winhttp.dll: node "127.0.0.1" service NULL hints flags 0 family AF_INET *ppResult on entry NULL
+    -> 0
+  WinHttpSendRequest -> 0 err 12029
+async 127.0.0.1
+  WinHttpSendRequest -> 1 err 0
+  [async] GetAddrInfoW from winhttp.dll: node "127.0.0.1" service NULL hints flags 0 family AF_INET *ppResult on entry NULL
+    -> 0
+  completion: REQUEST_ERROR 12029
+RESULT done
+exit 0 
