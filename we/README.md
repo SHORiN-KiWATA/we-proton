@@ -4,7 +4,7 @@
 
 - 顶层是 GE-Proton 的仓库，从 tag `GE-Proton11-7` 起的分支，之后跟进到 `GE-Proton11-14`。子模块版本都用 GE-Proton 的（`GE-Proton11-7` 时 dxvk、vkd3d-proton、protonfixes 曾换成 DW-Proton 用的更新版本，`GE-Proton11-11` 的已经比它们新，比较见 [`ge-dw-merge.md`](ge-dw-merge.md)）
 - Wine 子模块不改：`patches/protonprep-valve-staging.sh`（GE-Proton 的脚本）在构建前往 Valve 的 Wine 上打 GE-Proton 的补丁和 staging，最后打 `patches/dwproton/` 和 `patches/wine/`
-- `patches/dwproton/`：DW-Proton（`dwproton-11.0-14`，之后跟进到 `dwproton-11.0-15`）的 Wine 提交里 GE-Proton 没有的那些，冲突解决过。怎么挑的、丢了哪些、冲突怎么解的，见 [`ge-dw-merge.md`](ge-dw-merge.md)
+- `patches/dwproton/`：DW-Proton（`dwproton-11.0-14`，之后跟进到 `dwproton-11.0-15`，又从 `dwproton-11.0-20` 单独挑了两个）的 Wine 提交里 GE-Proton 没有的那些，冲突解决过。怎么挑的、丢了哪些、冲突怎么解的，见 [`ge-dw-merge.md`](ge-dw-merge.md)
 - `patches/wine/`：WE-Proton 自己的 Wine 补丁，编号沿用原来的（中间的空号是这一版不再需要的，见下表）
 - vkd3d-proton 的修复是 `patches/vkd3d-proton/we-*.patch`（路径相对 vkd3d-proton 根目录），排在 GE-Proton 的补丁后面
 - DW-Proton 的 protonfixes 游戏修复是 `patches/protonfixes/0004`–`0007`（GE-Proton11-12 加了自己的 `0003`，DW-Proton 的四个顺延；WE-Proton 自己的 protonfixes 补丁是 `0051`）。dxvk 的 HDR 检测从 `GE-Proton11-11` 起用 GE-Proton 自己的（`dxgi-respect-output-hdr-state`、`dxgi-auto-detect-hdr`），不再打 DW-Proton 的
@@ -106,6 +106,7 @@ GE-Proton 主线在正式版之前的一部分修复会提前搬过来，放在 
 - `winhttp_hdr_probe`、`winhttp_state_probe`（0010 排查时的弯路）：Range 类请求头配各种长度和 flag，以及请求句柄处于各种状态时添加请求头的结果。没有找到 Windows 成功而 Wine 失败的情况，但有几处 Windows 比 Wine 更严格的差异，见 0010 报告
 - `winhttp_addrinfo_probe`（0071，另有 32 位的 `winhttp_addrinfo_probe32.exe`）：在进程里挂钩 `ws2_32` 的 `GetAddrInfoW`、`GetAddrInfoExW`、`getaddrinfo` 和 `dnsapi` 的 `DnsQuery_W`、`DnsQueryEx`（函数入口写跳转），对 `localhost`、`example.com`、解析不了的 `nonexistent.invalid`、`127.0.0.1` 各发一次同步和一次异步请求，记录谁调了哪个函数、参数，以及结果指针 `*ppResult` 进来时的值；每次调 WinHTTP 前先把下面的栈填满 0xcc。参数 `append`：挂钩像进程内的解析挂钩那样，不解析名字，把自己的 127.0.0.1 接到传进来的列表后面（列表为 NULL 时直接放进去）。输出 `.windows.txt`、`.ge34.txt`（修复前）、`.ge34-0071.txt`（修复后），`append` 的在 `.append.*.txt`
 - `rpc_reconnect_probe`（0072，另有 32 位的 `rpc_reconnect_probe32.exe`）：把自己当 RPC 服务端拉起来，用命名管道连上，杀掉再重启，打印客户端每次调用的结果（0 或异常码）。场景有：直接崩溃重启、服务端运行前先调用过、连续崩溃两次、同一端点两个接口、调用途中崩溃。输出 `.windows.txt`、`.ge35.txt`（修复前）、`.ge35-0072.txt`（修复后）
+- `thread_profiling_probe`（`dwproton/0110`）：检查 `kernel32` 有没有导出四个线程性能分析函数，打印调用结果
 - `tray_sni_probe`（0011）：通知区图标由 StatusNotifierItem 面板显示时，面板读到的属性、图标像素、提示和气泡，以及点击后程序收到的回调。用 `sni_host.py` 跑（`dbus-run-session -- env DISPLAY=:N WINEPREFIX=<新前缀> sni_host.py <runner>/files/bin/wine tray_sni_probe.exe [v0]`），它在私有的会话总线上扮演面板。explorer 启动时才找 watcher，所以前缀的 wineserver 不能已经在运行
 - `capture_mt_probe`（0012）：照列摄像头格式的程序那样枚举视频采集设备，打印 `GetStreamCaps`、`GetFormat`、`IEnumMediaTypes::Next` 返回的 `pUnk`；`--delete` 改用 `DeleteMediaType()` 释放。要接着摄像头。`build.sh` 另编一个 32 位的 `capture_mt_probe32.exe`，要在 `WINEARCH=wow64` 下跑
 - `ime_edit_probe`（0014）：用输入法往输入框里打字时，窗口收到哪些 IME 消息和字符消息、最后得到什么文字；参数 `disable` 先调 `ImmDisableIME(0)`。用 `ime_type.sh` 跑（`WINEPREFIX=<新前缀> ime_type.sh ime_edit_probe ctrl+space TYPE:nihao space -- <runner>/files/bin/wine ime_edit_probe.exe 20 disable`），它起私有的 Xvfb、会话总线和 fcitx5（XIM 前端 + rime），用 xdotool 打拼音，不碰桌面的输入法。需要 fcitx5、fcitx5-rime、xdotool

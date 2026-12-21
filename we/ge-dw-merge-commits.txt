@@ -735,3 +735,6 @@
 跳过:同上 ee7ef876e2 Revert "wdfldr.sys: Semi-implement WdfVersionBind."
 跳过:不合，ShutdownBlockReason 存根（NIKKE 启动器更新）；WE 的 patches/wine/0060 已按 Windows 实测完整实现（同一根因：WeGame 更新），且实测「同进程其他线程可设置」与 DW 的线程检查相反；冲突 046a32d1d3 user32: Stub ShutdownBlockReasonCreate and ShutdownBlockReasonDestroy with a window thread check.
 跳过:撤 ec8a39ce66，WE 没有原提交，净零 a63e20a3cb Revert "win32u: Don't let the drivers decorate maximized windows."
+# dwproton-11.0-20 里单独挑的（没有整体跟进，见 ge-dw-merge.md 末尾）
+合入:0110 55af83a759 kernel32: add stubs for thread profiling functions
+移植:0111（加上国服启动器的目录） 528cd2df30 HACK: winex11: Composite the GRYPHLINK launcher's window alpha.

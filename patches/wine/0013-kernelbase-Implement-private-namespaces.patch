@@ -1,4 +1,4 @@
-From 115b55e64362d440a9c856d50fbfe3865f21e5c6 Mon Sep 17 00:00:00 2001
+From ff124d1cba7de822d908ff3d0d3d2f75890e90ba Mon Sep 17 00:00:00 2001
 From: SHORiN-KiWATA <feng13862095732@gmail.com>
 Date: Thu, 8 Oct 2026 22:18:35 +0900
 Subject: [PATCH] kernelbase: Implement private namespaces.
@@ -18,7 +18,7 @@ Subject: [PATCH] kernelbase: Implement private namespaces.
  11 files changed, 524 insertions(+), 18 deletions(-)
 
 diff --git a/dlls/kernel32/kernel32.spec b/dlls/kernel32/kernel32.spec
-index 993130de744..68fe351bf69 100644
+index 5801891d95d..ac68c824c38 100644
 --- a/dlls/kernel32/kernel32.spec
 +++ b/dlls/kernel32/kernel32.spec
 @@ -141,11 +141,11 @@
@@ -740,7 +740,7 @@ index f25436387c9..47a8b5df04f 100644
 +    RtlFreeHeap( GetProcessHeap(), 0, desc );
 +}
 diff --git a/include/winbase.h b/include/winbase.h
-index 3b2287140b1..799f39b0fd0 100644
+index 2041099d9f6..1bef5b96b7f 100644
 --- a/include/winbase.h
 +++ b/include/winbase.h
 @@ -1483,6 +1483,7 @@ WINADVAPI  BOOL        WINAPI AddAccessAllowedAceEx(PACL,DWORD,DWORD,DWORD,PSID)
@@ -761,7 +761,7 @@ index 3b2287140b1..799f39b0fd0 100644
  WINADVAPI  BOOL        WINAPI CreatePrivateObjectSecurity(PSECURITY_DESCRIPTOR,PSECURITY_DESCRIPTOR,PSECURITY_DESCRIPTOR*,BOOL,HANDLE,PGENERIC_MAPPING);
  WINADVAPI  BOOL        WINAPI CreatePrivateObjectSecurityEx(PSECURITY_DESCRIPTOR,PSECURITY_DESCRIPTOR,PSECURITY_DESCRIPTOR*,GUID*,BOOL,ULONG,HANDLE,PGENERIC_MAPPING);
  WINADVAPI  BOOL        WINAPI CreatePrivateObjectSecurityWithMultipleInheritance(PSECURITY_DESCRIPTOR,PSECURITY_DESCRIPTOR,PSECURITY_DESCRIPTOR*,GUID**,ULONG,BOOL,ULONG,HANDLE,PGENERIC_MAPPING);
-@@ -2264,6 +2268,9 @@ WINBASEAPI HANDLE      WINAPI OpenJobObjectW(DWORD,BOOL,LPCWSTR);
+@@ -2266,6 +2270,9 @@ WINBASEAPI HANDLE      WINAPI OpenJobObjectW(DWORD,BOOL,LPCWSTR);
  WINBASEAPI HANDLE      WINAPI OpenMutexA(DWORD,BOOL,LPCSTR);
  WINBASEAPI HANDLE      WINAPI OpenMutexW(DWORD,BOOL,LPCWSTR);
  #define                       OpenMutex WINELIB_NAME_AW(OpenMutex)

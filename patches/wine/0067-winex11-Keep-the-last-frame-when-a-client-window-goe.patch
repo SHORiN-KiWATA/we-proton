@@ -1,4 +1,4 @@
-From ed71ebd4312b8c7a04da23ec3b5b460ad0b7320f Mon Sep 17 00:00:00 2001
+From d98b9623c46878d62adb4eab6be4d7c95fab498b Mon Sep 17 00:00:00 2001
 From: shorinkiwata <fcl709@outlook.com>
 Date: Fri, 27 Nov 2026 03:27:20 +0900
 Subject: [PATCH] winex11: Keep the last frame when a client window goes
@@ -18,10 +18,10 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
  1 file changed, 75 insertions(+), 1 deletion(-)
 
 diff --git a/dlls/winex11.drv/init.c b/dlls/winex11.drv/init.c
-index 614a8aa0095..55f837c608e 100644
+index 28d882f6d25..79351327d01 100644
 --- a/dlls/winex11.drv/init.c
 +++ b/dlls/winex11.drv/init.c
-@@ -688,10 +688,76 @@ static void client_surface_update_geometry( HWND hwnd, struct x11drv_client_surf
+@@ -689,10 +689,76 @@ static void client_surface_update_geometry( HWND hwnd, struct x11drv_client_surf
      XFlush( gdi_display );
  }
  
@@ -98,15 +98,15 @@ index 614a8aa0095..55f837c608e 100644
  
      if (surface->other_process) offscreen = TRUE;
  
-@@ -733,6 +799,7 @@ static void client_surface_update_offscreen( HWND hwnd, struct x11drv_client_sur
-         surface->hdc_dst = NtGdiOpenDCW( &device_str, NULL, NULL, 0, TRUE, NULL, NULL, NULL );
+@@ -735,6 +801,7 @@ static void client_surface_update_offscreen( HWND hwnd, struct x11drv_client_sur
          surface->hdc_src = NtGdiOpenDCW( &device_str, NULL, NULL, 0, TRUE, NULL, NULL, NULL );
-         set_dc_drawable( surface->hdc_src, surface->window, &surface->rect, IncludeInferiors, NULL );
+         set_dc_drawable( surface->hdc_src, surface->window, &surface->rect, IncludeInferiors,
+                          surface->argb && !surface->other_process ? &argb_visual : NULL );
 +        saved_frame = save_client_window_frame( surface, &saved_size );
  #ifdef SONAME_LIBXCOMPOSITE
          if (usexcomposite) pXCompositeRedirectWindow( gdi_display, surface->window, CompositeRedirectManual );
  #endif
-@@ -740,11 +807,18 @@ static void client_surface_update_offscreen( HWND hwnd, struct x11drv_client_sur
+@@ -742,11 +809,18 @@ static void client_surface_update_offscreen( HWND hwnd, struct x11drv_client_sur
  
      if ((data = get_win_data( hwnd )))
      {

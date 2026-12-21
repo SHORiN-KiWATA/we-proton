@@ -1,0 +1,175 @@
+From b04a3f87d5198db7d9a92f832fe6bc39502243f7 Mon Sep 17 00:00:00 2001
+From: Lily <lily@dawn.wine>
+Date: Mon, 21 Dec 2026 09:45:27 +0100
+Subject: [PATCH] kernel32: add stubs for thread profiling functions
+
+Adds ReadThreadProfilingData, QueryThreadProfiling, DisableThreadProfiling, EnableThreadProfiling.
+App: Wuthering Waves (3513350)
+---
+ dlls/kernel32/kernel32.spec |  8 ++++----
+ dlls/kernel32/thread.c      | 36 ++++++++++++++++++++++++++++++++++++
+ include/winbase.h           |  4 ++++
+ include/winnt.h             | 30 ++++++++++++++++++++++++++++++
+ 4 files changed, 74 insertions(+), 4 deletions(-)
+
+diff --git a/dlls/kernel32/kernel32.spec b/dlls/kernel32/kernel32.spec
+index 993130de744..5801891d95d 100644
+--- a/dlls/kernel32/kernel32.spec
++++ b/dlls/kernel32/kernel32.spec
+@@ -373,7 +373,7 @@
+ @ stdcall DeleteFileTransactedW(wstr ptr)
+ @ stdcall -import DeleteFileW(wstr)
+ @ stdcall -import DeleteProcThreadAttributeList(ptr)
+-# @ stub DisableThreadProfiling
++@ stdcall DisableThreadProfiling(long)
+ @ stdcall DisassociateCurrentThreadFromCallback(ptr) NTDLL.TpDisassociateCallback
+ @ stdcall DiscardVirtualMemory(ptr long) kernelbase.DiscardVirtualMemory
+ @ stdcall DeleteSynchronizationBarrier(ptr)
+@@ -395,7 +395,7 @@
+ # @ stub DosPathToSessionPathW
+ @ stdcall DuplicateConsoleHandle(long long long long)
+ @ stdcall -import DuplicateHandle(long long long ptr long long long)
+-# @ stub EnableThreadProfiling
++@ stdcall EnableThreadProfiling(long long int64 ptr)
+ @ stdcall EncodePointer(ptr) NTDLL.RtlEncodePointer
+ @ stdcall EncodeSystemPointer(ptr) NTDLL.RtlEncodeSystemPointer
+ @ stdcall EndUpdateResourceA(long long)
+@@ -1213,7 +1213,7 @@
+ # @ stub QueryProcessAffinityUpdateMode
+ @ stdcall -import QueryProcessCycleTime(long ptr)
+ @ stdcall -import QueryThreadCycleTime(long ptr)
+-# @ stub QueryThreadProfiling
++@ stdcall QueryThreadProfiling(long ptr)
+ @ stdcall -import QueryThreadpoolStackInformation(ptr ptr)
+ @ stdcall -arch=win64 QueryUmsThreadInformation(ptr long ptr long ptr)
+ @ stdcall -import QueryUnbiasedInterruptTime(ptr)
+@@ -1239,7 +1239,7 @@
+ @ stdcall -import ReadFileEx(long ptr long ptr ptr)
+ @ stdcall -import ReadFileScatter(long ptr long ptr ptr)
+ @ stdcall -import ReadProcessMemory(long ptr ptr long ptr)
+-# @ stub ReadThreadProfilingData
++@ stdcall ReadThreadProfilingData(long long ptr)
+ @ stdcall -private -import RegCloseKey(long)
+ @ stdcall -private -import RegCreateKeyExA(long str long ptr long long ptr ptr ptr)
+ @ stdcall -private -import RegCreateKeyExW(long wstr long ptr long long ptr ptr ptr)
+diff --git a/dlls/kernel32/thread.c b/dlls/kernel32/thread.c
+index 2ecc3bb5ed8..3d478361bb3 100644
+--- a/dlls/kernel32/thread.c
++++ b/dlls/kernel32/thread.c
+@@ -158,3 +158,39 @@ DWORD WINAPI KERNEL32_GetCurrentThreadId(void)
+ {
+     return HandleToULong(NtCurrentTeb()->ClientId.UniqueThread);
+ }
++
++/***********************************************************************
++ *		EnableThreadProfiling (KERNEL32.@)
++ */
++DWORD WINAPI EnableThreadProfiling( HANDLE thread, DWORD flags, DWORD64 hw_counters, HANDLE *data )
++{
++    FIXME( "(%p %#lx %s %p): stub\n", thread, flags, wine_dbgstr_longlong(hw_counters), data );
++    return ERROR_CALL_NOT_IMPLEMENTED;
++}
++
++/***********************************************************************
++ *		DisableThreadProfiling (KERNEL32.@)
++ */
++DWORD WINAPI DisableThreadProfiling( HANDLE data )
++{
++    FIXME( "(%p): stub\n", data );
++    return ERROR_CALL_NOT_IMPLEMENTED;
++}
++
++/***********************************************************************
++ *		QueryThreadProfiling (KERNEL32.@)
++ */
++DWORD WINAPI QueryThreadProfiling( HANDLE thread, BOOLEAN *enabled )
++{
++    FIXME( "(%p %p): stub\n", thread, enabled );
++    return ERROR_CALL_NOT_IMPLEMENTED;
++}
++
++/***********************************************************************
++ *		ReadThreadProfilingData (KERNEL32.@)
++ */
++DWORD WINAPI ReadThreadProfilingData( HANDLE data, DWORD flags, PERFORMANCE_DATA *perf )
++{
++    FIXME( "(%p %#lx %p): stub\n", data, flags, perf );
++    return ERROR_CALL_NOT_IMPLEMENTED;
++}
+diff --git a/include/winbase.h b/include/winbase.h
+index 3b2287140b1..2041099d9f6 100644
+--- a/include/winbase.h
++++ b/include/winbase.h
+@@ -1700,6 +1700,7 @@ WINADVAPI  BOOL        WINAPI DeriveCapabilitySidsFromName(const WCHAR *, PSID *
+ WINADVAPI  BOOL        WINAPI DestroyPrivateObjectSecurity(PSECURITY_DESCRIPTOR*);
+ WINBASEAPI BOOL        WINAPI DeviceIoControl(HANDLE,DWORD,LPVOID,DWORD,LPVOID,DWORD,LPDWORD,LPOVERLAPPED);
+ WINBASEAPI BOOL        WINAPI DisableThreadLibraryCalls(HMODULE);
++WINBASEAPI DWORD       WINAPI DisableThreadProfiling(HANDLE);
+ WINBASEAPI BOOL        WINAPI DisconnectNamedPipe(HANDLE);
+ WINBASEAPI BOOL        WINAPI DnsHostnameToComputerNameA(LPCSTR,LPSTR,LPDWORD);
+ WINBASEAPI BOOL        WINAPI DnsHostnameToComputerNameW(LPCWSTR,LPWSTR,LPDWORD);
+@@ -1709,6 +1710,7 @@ WINBASEAPI BOOL        WINAPI DuplicateHandle(HANDLE,HANDLE,HANDLE,HANDLE*,DWORD
+ WINADVAPI  BOOL        WINAPI DuplicateToken(HANDLE,SECURITY_IMPERSONATION_LEVEL,PHANDLE);
+ WINADVAPI  BOOL        WINAPI DuplicateTokenEx(HANDLE,DWORD,LPSECURITY_ATTRIBUTES,SECURITY_IMPERSONATION_LEVEL,TOKEN_TYPE,PHANDLE);
+ WINBASEAPI BOOL        WINAPI EscapeCommFunction(HANDLE,DWORD);
++WINBASEAPI DWORD       WINAPI EnableThreadProfiling(HANDLE,DWORD,DWORD64,HANDLE*);
+ WINBASEAPI void *      WINAPI EncodePointer(void *);
+ WINBASEAPI void *      WINAPI EncodeSystemPointer(void *);
+ WINADVAPI  BOOL        WINAPI EncryptFileA(LPCSTR);
+@@ -2300,6 +2302,7 @@ WINBASEAPI BOOL        WINAPI QueryInformationJobObject(HANDLE,JOBOBJECTINFOCLAS
+ WINBASEAPI BOOL        WINAPI QueryMemoryResourceNotification(HANDLE,PBOOL);
+ WINBASEAPI BOOL        WINAPI QueryPerformanceCounter(LARGE_INTEGER*);
+ WINBASEAPI BOOL        WINAPI QueryPerformanceFrequency(LARGE_INTEGER*);
++WINBASEAPI DWORD       WINAPI QueryThreadProfiling(HANDLE,BOOLEAN*);
+ WINBASEAPI BOOL        WINAPI QueryUmsThreadInformation(PUMS_CONTEXT,UMS_THREAD_INFO_CLASS,PVOID,ULONG,PULONG);
+ WINBASEAPI DWORD       WINAPI QueueUserAPC(PAPCFUNC,HANDLE,ULONG_PTR);
+ WINBASEAPI DWORD       WINAPI QueueUserAPC2(PAPCFUNC,HANDLE,ULONG_PTR,QUEUE_USER_APC_FLAGS);
+@@ -2315,6 +2318,7 @@ WINBASEAPI BOOL        WINAPI ReadFile(HANDLE,LPVOID,DWORD,LPDWORD,LPOVERLAPPED)
+ WINBASEAPI BOOL        WINAPI ReadFileEx(HANDLE,LPVOID,DWORD,LPOVERLAPPED,LPOVERLAPPED_COMPLETION_ROUTINE);
+ WINBASEAPI BOOL        WINAPI ReadFileScatter(HANDLE,FILE_SEGMENT_ELEMENT*,DWORD,LPDWORD,LPOVERLAPPED);
+ WINBASEAPI BOOL        WINAPI ReadProcessMemory(HANDLE,LPCVOID,LPVOID,SIZE_T,SIZE_T*);
++WINBASEAPI DWORD       WINAPI ReadThreadProfilingData(HANDLE,DWORD,PERFORMANCE_DATA*);
+ WINBASEAPI HRESULT     WINAPI RegisterApplicationRecoveryCallback(APPLICATION_RECOVERY_CALLBACK,PVOID,DWORD,DWORD);
+ WINBASEAPI HRESULT     WINAPI RegisterApplicationRestart(PCWSTR,DWORD);
+ WINADVAPI  HANDLE      WINAPI RegisterEventSourceA(LPCSTR,LPCSTR);
+diff --git a/include/winnt.h b/include/winnt.h
+index 7863f3a8ba4..ec6c92fc406 100644
+--- a/include/winnt.h
++++ b/include/winnt.h
+@@ -6850,6 +6850,36 @@ typedef struct _PROCESSOR_NUMBER
+     BYTE Reserved;
+ } PROCESSOR_NUMBER, *PPROCESSOR_NUMBER;
+ 
++typedef enum _HARDWARE_COUNTER_TYPE
++{
++    PMCCounter,
++    MaxHardwareCounterType
++} HARDWARE_COUNTER_TYPE, *PHARDWARE_COUNTER_TYPE;
++
++typedef struct _HARDWARE_COUNTER_DATA
++{
++    HARDWARE_COUNTER_TYPE Type;
++    DWORD Reserved;
++    DWORD64 Value;
++} HARDWARE_COUNTER_DATA, *PHARDWARE_COUNTER_DATA;
++
++#define PERFORMANCE_DATA_VERSION 1
++#define MAX_HW_COUNTERS 16
++#define THREAD_PROFILING_FLAG_DISPATCH 0x00000001
++
++typedef struct _PERFORMANCE_DATA
++{
++    WORD Size;
++    BYTE Version;
++    BYTE HwCountersCount;
++    DWORD ContextSwitchCount;
++    DWORD64 WaitReasonBitMap;
++    DWORD64 CycleTime;
++    DWORD RetryCount;
++    DWORD Reserved;
++    HARDWARE_COUNTER_DATA HwCounters[MAX_HW_COUNTERS];
++} PERFORMANCE_DATA, *PPERFORMANCE_DATA;
++
+ typedef struct _PROCESSOR_RELATIONSHIP
+ {
+     BYTE Flags;

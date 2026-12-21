@@ -159,3 +159,14 @@ Valve 在 09-23 用的 dxvk、vkd3d-proton、vkd3d、FEX、dxvk-nvapi 比两边�
 - protonfixes：`0003`（NIKKE）换成 11.0-15 的版本（去掉了手工搬 `update_files` 的那段，Wine 侧的关机阻止原因已经由 WE 的 `0060` 实现）；新加 `0006`（鸣潮 `-krqlv` 参数去重）
 
 没合的大块：CachyOS 的 winepipewire 音频驱动（132 个，GE 没有，和 GE 的手柄振动补丁深改 winepulse 冲突）；winewayland 的 app_id 改成 `steam_proton`（非 Steam 程序会全变成同一个名字）；ShutdownBlockReason 存根（WE 的 `0060` 是按 Windows 实测的完整实现）。
+
+## 从 dwproton-11.0-20 单独挑的补丁（2026-12-22）
+
+没有整体跟进，`we/dw-proton-version` 仍是 `dwproton-11.0-15`。只挑了两个：
+
+- `0110` kernel32 的四个线程性能分析函数存根，鸣潮 4.0 需要。原样打上
+- `0111` 终末地启动器的透明边缘（没有它，启动器窗口外面有一圈黑边）。手工移植，只是上下文不同。原补丁按安装目录认程序，只认国际服（`GRYPHLINK`）和 Epic 版；国服启动器是同一个程序，装在 `Hypergryph Launcher` 里，加上了这个目录。各自 `games` 目录下的游戏不受影响
+
+`0111` 改了 `winex11.drv/init.c`，WE 的 `0067`（窗口转离屏时保留最后一帧）在同一处加了一行，两边都留；`0067` 按窗口自己的色深建 pixmap，32 位窗口也能用。
+
+11.0-16 到 11.0-20 里其余的提交还没有逐个决定，下次整体跟进时处理。
