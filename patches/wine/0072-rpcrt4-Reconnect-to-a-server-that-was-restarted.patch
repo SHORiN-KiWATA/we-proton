@@ -1,4 +1,4 @@
-From 56491351a96ba29f7e4f564b6280db862b324d0b Mon Sep 17 00:00:00 2001
+From 4bfd0ed4384ba575dffa6127ceae2d7435e3da99 Mon Sep 17 00:00:00 2001
 From: shorinkiwata <fcl709@outlook.com>
 Date: Tue, 22 Dec 2026 06:35:42 +0900
 Subject: [PATCH] rpcrt4: Reconnect to a server that was restarted.
@@ -22,11 +22,15 @@ fails and its connection is dropped. I_RpcFreeBuffer() only releases it
 when there is still a connection, so the association stayed around after
 the program had freed all its bindings.
 
+When I_RpcSend() replaces a dead connection, hand the state of an
+asynchronous call to the new one. It was lost, and the program was never
+notified that the call was complete.
+
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
  dlls/rpcrt4/rpc_assoc.c   | 59 ++++++++++++++++++++++++---------------
- dlls/rpcrt4/rpc_message.c |  9 +++++-
- 2 files changed, 45 insertions(+), 23 deletions(-)
+ dlls/rpcrt4/rpc_message.c | 13 ++++++++-
+ 2 files changed, 49 insertions(+), 23 deletions(-)
 
 diff --git a/dlls/rpcrt4/rpc_assoc.c b/dlls/rpcrt4/rpc_assoc.c
 index c3eec9558dd..ebd04ce52d7 100644
@@ -125,10 +129,22 @@ index c3eec9558dd..ebd04ce52d7 100644
      *Connection = NewConnection;
      if (from_cache) *from_cache = FALSE;
 diff --git a/dlls/rpcrt4/rpc_message.c b/dlls/rpcrt4/rpc_message.c
-index 5ef2ee8edc5..93a55121d4a 100644
+index 5ef2ee8edc5..921fb989237 100644
 --- a/dlls/rpcrt4/rpc_message.c
 +++ b/dlls/rpcrt4/rpc_message.c
-@@ -1814,7 +1814,12 @@ RPC_STATUS WINAPI I_RpcSend(PRPC_MESSAGE pMsg)
+@@ -1785,6 +1785,7 @@ RPC_STATUS WINAPI I_RpcSend(PRPC_MESSAGE pMsg)
+ {
+   RpcBinding* bind = pMsg->Handle;
+   RPC_CLIENT_INTERFACE *cif;
++  RPC_ASYNC_STATE *async_state;
+   RpcConnection* conn;
+   RPC_STATUS status;
+   RpcPktHdr *hdr;
+@@ -1811,10 +1812,18 @@ RPC_STATUS WINAPI I_RpcSend(PRPC_MESSAGE pMsg)
+ 
+       WARN("Send failed, trying to reconnect\n");
+       cif = pMsg->RpcInterfaceInformation;
++      async_state = conn->async_state;
        RPCRT4_ReleaseConnection(conn);
        pMsg->ReservedForRuntime = NULL;
        status = RPCRT4_OpenBinding(bind, &conn, &cif->TransferSyntax, &cif->InterfaceId, &from_cache);
@@ -139,10 +155,12 @@ index 5ef2ee8edc5..93a55121d4a 100644
 +          RPCRT4_ReleaseBinding(bind);
 +          break;
 +      }
++      /* set by I_RpcAsyncSetHandle() */
++      conn->async_state = async_state;
        pMsg->ReservedForRuntime = conn;
    }
  
-@@ -1888,6 +1893,8 @@ fail:
+@@ -1888,6 +1897,8 @@ fail:
    free(hdr);
    RPCRT4_ReleaseConnection(conn);
    pMsg->ReservedForRuntime = NULL;

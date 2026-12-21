@@ -1,0 +1,38 @@
+From b1095277fdf6a67ab72bf607d9d7c8c027af9725 Mon Sep 17 00:00:00 2001
+From: shorinkiwata <fcl709@outlook.com>
+Date: Tue, 22 Dec 2026 06:47:51 +0900
+Subject: [PATCH] server: Don't leak the file name when opening a file.
+
+open_fd() resolved the name of the file twice for regular files,
+directories and sockets, and the second result replaced the first one
+without freeing it. The server lost one copy of the path each time a file
+was opened.
+
+The first lookup is there since the name is also needed for a socket file
+that can't be opened. It gives the same name, so drop the second one.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ server/fd.c | 9 ---------
+ 1 file changed, 9 deletions(-)
+
+diff --git a/server/fd.c b/server/fd.c
+index fa1026c6bd2..39ccea03a15 100644
+--- a/server/fd.c
++++ b/server/fd.c
+@@ -2044,15 +2044,6 @@ skip_open_fail:
+             goto error;
+         }
+ 
+-        if ((path = dup_fd_name( root, name )))
+-        {
+-            fd->unix_name = realpath( path, NULL );
+-            free( path );
+-        }
+-
+-        closed_fd->unix_fd = fd->unix_fd;
+-        closed_fd->unix_name = fd->unix_name;
+-        closed_fd->disp_flags = 0;
+         fd->inode = inode;
+         fd->closed = closed_fd;
+         fd->cacheable = !inode->device->removable;

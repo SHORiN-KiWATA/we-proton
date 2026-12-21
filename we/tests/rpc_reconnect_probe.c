@@ -5,7 +5,8 @@
  *
  * Starts itself as the server. Prints the status of each call: 0 or the
  * exception code (1722 server unavailable, 1726 call failed, 1727 call failed
- * and did not execute).
+ * and did not execute). For asynchronous calls, "no notification" means that
+ * the event of the call was not set within 5 seconds.
  */
 #include <windows.h>
 #include <setjmp.h>
@@ -14,6 +15,7 @@
 #include <string.h>
 #include <rpc.h>
 #include <rpcndr.h>
+#include <rpcasync.h>
 
 #define NDR_SYNTAX {{0x8a885d04,0x1ceb,0x11c9,{0x9f,0xe8,0x08,0x00,0x2b,0x10,0x48,0x60}},{2,0}}
 #define IFACE(n) {{0x5a1f0c11,0x7d1e,0x4c55,{0x9d,0x0a,0x3f,0x6f,0x6d,0x0a,0x00,n}},{1,0}}
@@ -107,6 +109,78 @@ static unsigned long call(handle_t h, int iface, int arg)
     NdrFreeBuffer(&stub);
     if (!code && result != arg + 1) return 99999;
     return code;
+}
+
+/* int add_one(PRPC_ASYNC_STATE async, handle_t h, int x), as MIDL would describe it */
+#define SHORT(x) (x) & 0xff, (x) >> 8
+#define ARG(n) SHORT((n) * sizeof(void *))
+static const unsigned char add_one_proc[] =
+{
+    0, 0x48, 0, 0, 0, 0,        /* explicit handle, flags, RPC flags */
+    SHORT(0), ARG(4),           /* procedure number, stack size */
+    0x32, 0, ARG(1),            /* FC_BIND_PRIMITIVE: the handle is the second argument */
+    SHORT(8), SHORT(8),         /* constant client and server buffer sizes */
+    0xc4, 2,                    /* has return, extensions, async handle; two parameters */
+#ifdef _WIN64
+    10, 1, 0, 0, 0, 0, 0, 0, 0, 0,
+#else
+    8, 1, 0, 0, 0, 0, 0, 0,
+#endif
+    SHORT(0x48), ARG(2), 8, 0,  /* in, base type, FC_LONG */
+    SHORT(0x70), ARG(3), 8, 0,  /* out, return, base type, FC_LONG */
+};
+static const unsigned char no_types[] = { 0, 0 };
+
+/* returns the status of an asynchronous call, or -1 if its event isn't set in time */
+static long async_call(handle_t h, int arg)
+{
+    static MIDL_STUB_DESC desc;
+    /* not on the stack: the runtime keeps using it when the notification is missing */
+    RPC_ASYNC_STATE *async = calloc(1, sizeof(*async));
+    volatile long status = 0;
+    int result = 0;
+
+    desc.RpcInterfaceInformation = &client_if[0];
+    desc.pfnAllocate = MIDL_user_allocate;
+    desc.pfnFree = MIDL_user_free;
+    desc.pFormatTypes = no_types;
+    desc.fCheckBounds = 1;
+    desc.Version = 0x50002;
+    desc.MIDLVersion = 0x8000253;
+    desc.mFlags = 1;
+
+    RpcAsyncInitializeHandle(async, sizeof(*async));
+    async->NotificationType = RpcNotificationTypeEvent;
+    async->u.hEvent = CreateEventA(NULL, FALSE, FALSE, NULL);
+    code = 0;
+    if (!setjmp(env))
+    {
+        in_call = 1;
+#ifdef _WIN64
+        NdrAsyncClientCall(&desc, add_one_proc, async, h, arg);
+#else
+        /* 32-bit stubs pass a pointer to their arguments */
+        struct { RPC_ASYNC_STATE *async; handle_t h; int arg; } args = { async, h, arg };
+        NdrAsyncClientCall(&desc, add_one_proc, &args);
+#endif
+        if (WaitForSingleObject(async->u.hEvent, 5000)) status = -1;
+        else status = RpcAsyncCompleteCall(async, &result);
+        in_call = 0;
+    }
+    if (code) return code;
+    if (!status && result != arg + 1) return 99999;
+    return status;
+}
+
+static const char *async_result(long status)
+{
+    static char buffer[4][24];
+    static int n;
+    char *ret = buffer[n++ % 4];
+
+    if (status == -1) return "no notification";
+    sprintf(ret, "%ld", status);
+    return ret;
 }
 
 static char self[MAX_PATH];
@@ -261,5 +335,33 @@ int main(int argc, char **argv)
         RpcBindingFree(&h);
         printf("  new binding after freeing it, another server: %lu\n", r[0]);
     }
+
+    ep = "\\pipe\\rpc_reconnect_6";
+    h = bind_to(ep);
+    p = start(ep);
+    r[0] = async_call(h, 0);
+    crash(p);
+    p = start(ep);
+    r[1] = async_call(h, 0);
+    r[2] = async_call(h, 0);
+    crash(p);
+    RpcBindingFree(&h);
+    printf("6 asynchronous calls, crash, restart: first server %s, restarted server %s, %s\n",
+           async_result(r[0]), async_result(r[1]), async_result(r[2]));
+
+    ep = "\\pipe\\rpc_reconnect_7";
+    h = bind_to(ep);
+    r[0] = call(h, 0, 0);
+    p = start(ep);
+    r[1] = async_call(h, 0);
+    crash(p);
+    p = start(ep);
+    r[2] = async_call(h, 0);
+    r[3] = async_call(h, 0);
+    crash(p);
+    RpcBindingFree(&h);
+    printf("7 call before the server runs, asynchronous calls, crash, restart: not running %lu, "
+           "first server %s, restarted server %s, %s\n", r[0], async_result(r[1]),
+           async_result(r[2]), async_result(r[3]));
     return 0;
 }

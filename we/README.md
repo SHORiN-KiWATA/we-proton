@@ -74,7 +74,8 @@
 | `wine/0069-winewayland-Show-a-child-window-with-a-surface-as-a-` | （同上）winewayland：有表面的子窗口始终留在顶层窗口的子表面树里，位置按父窗口客户区算 |
 | `wine/0070-route-Print-the-active-IPv4-routing-table` | 提供 `route print` 和按目标地址筛选的 IPv4 活动路由表。程序用 `route print 0.0.0.0` 查默认网关时能读到真实的下一跳和接口地址 |
 | `wine/0071-winhttp-Initialize-the-result-pointer-passed-to-GetA` | WinHTTP 解析域名时传给 `GetAddrInfoW` 的结果指针先设成 NULL（IPv4 和改用 IPv6 重试的两次都是）：原来是栈上的残留值，进程里挂钩了 `GetAddrInfoW`、把传入的 `*ppResult` 当成已有列表往后接的程序会写坏内存或崩溃 |
-| `wine/0072-rpcrt4-Reconnect-to-a-server-that-was-restarted` | RPC 服务端崩溃、在同一个端点上重启后，留着 binding 的客户端能重新连上：连接失败时不再多减一次连接计数，带旧 group id 的绑定被拒时换新的重试一次，调用失败时还掉 binding 的引用 |
+| `wine/0072-rpcrt4-Reconnect-to-a-server-that-was-restarted` | RPC 服务端崩溃、在同一个端点上重启后，留着 binding 的客户端能重新连上：连接失败时不再多减一次连接计数，带旧 group id 的绑定被拒时换新的重试一次，调用失败时还掉 binding 的引用，重连时把异步调用的状态带到新连接上 |
+| `wine/0073-server-Don-t-leak-the-file-name-when-opening-a-file` | wineserver 打开文件时只算一次路径：wine-staging 的 socket 文件补丁让它算了两次，前一份内存没有释放 |
 | `protonfixes/0051-protonfixes-Also-run-fixes-for-run-when-PROTONFIXES_` | 设了 `PROTONFIXES_RUN_VERB=1` 时，用 `proton run` 启动的程序也执行 protonfixes（`waitforexitandrun` 要先等 wineserver 退出，往运行中的会话里加程序只能用 `run`）；`PROTONFIXES_DISABLE` 仍然优先 |
 | `vkd3d-proton/we-0001-Iterate-frozen-loop-break-rewrites-until-no-frozen-loop` | dxil-spirv 生成非法的结构化控制流 |
 | `vkd3d-proton/0002-vkd3d-bound-present-waits-during-swapchain-drain` | （这一版没有：GE-Proton 直接带着原版）（GE）销毁交换链时等待呈现有上限，不再卡死 |
@@ -105,7 +106,8 @@ GE-Proton 主线在正式版之前的一部分修复会提前搬过来，放在 
 - `winhttp_crlf_probe`（0010）：请求头字符串开头或中间有空行时，WinHttpAddRequestHeaders 返回什么、实际加上了哪些头
 - `winhttp_hdr_probe`、`winhttp_state_probe`（0010 排查时的弯路）：Range 类请求头配各种长度和 flag，以及请求句柄处于各种状态时添加请求头的结果。没有找到 Windows 成功而 Wine 失败的情况，但有几处 Windows 比 Wine 更严格的差异，见 0010 报告
 - `winhttp_addrinfo_probe`（0071，另有 32 位的 `winhttp_addrinfo_probe32.exe`）：在进程里挂钩 `ws2_32` 的 `GetAddrInfoW`、`GetAddrInfoExW`、`getaddrinfo` 和 `dnsapi` 的 `DnsQuery_W`、`DnsQueryEx`（函数入口写跳转），对 `localhost`、`example.com`、解析不了的 `nonexistent.invalid`、`127.0.0.1` 各发一次同步和一次异步请求，记录谁调了哪个函数、参数，以及结果指针 `*ppResult` 进来时的值；每次调 WinHTTP 前先把下面的栈填满 0xcc。参数 `append`：挂钩像进程内的解析挂钩那样，不解析名字，把自己的 127.0.0.1 接到传进来的列表后面（列表为 NULL 时直接放进去）。输出 `.windows.txt`、`.ge34.txt`（修复前）、`.ge34-0071.txt`（修复后），`append` 的在 `.append.*.txt`
-- `rpc_reconnect_probe`（0072，另有 32 位的 `rpc_reconnect_probe32.exe`）：把自己当 RPC 服务端拉起来，用命名管道连上，杀掉再重启，打印客户端每次调用的结果（0 或异常码）。场景有：直接崩溃重启、服务端运行前先调用过、连续崩溃两次、同一端点两个接口、调用途中崩溃。输出 `.windows.txt`、`.ge35.txt`（修复前）、`.ge35-0072.txt`（修复后）
+- `rpc_reconnect_probe`（0072，另有 32 位的 `rpc_reconnect_probe32.exe`）：把自己当 RPC 服务端拉起来，用命名管道连上，杀掉再重启，打印客户端每次调用的结果（0 或异常码）。场景有：直接崩溃重启、服务端运行前先调用过、连续崩溃两次、同一端点两个接口、调用途中崩溃、异步调用。输出 `.windows.txt`、`.ge35.txt`（修复前）、`.ge35-0072.txt`（修复后）
+- `file_open_loop_probe.sh <runner>`（0073）：同一个会话里反复打开、关闭一个文件，打印 wineserver 的常驻内存
 - `thread_profiling_probe`（`dwproton/0110`）：检查 `kernel32` 有没有导出四个线程性能分析函数，打印调用结果
 - `tray_sni_probe`（0011）：通知区图标由 StatusNotifierItem 面板显示时，面板读到的属性、图标像素、提示和气泡，以及点击后程序收到的回调。用 `sni_host.py` 跑（`dbus-run-session -- env DISPLAY=:N WINEPREFIX=<新前缀> sni_host.py <runner>/files/bin/wine tray_sni_probe.exe [v0]`），它在私有的会话总线上扮演面板。explorer 启动时才找 watcher，所以前缀的 wineserver 不能已经在运行
 - `capture_mt_probe`（0012）：照列摄像头格式的程序那样枚举视频采集设备，打印 `GetStreamCaps`、`GetFormat`、`IEnumMediaTypes::Next` 返回的 `pUnk`；`--delete` 改用 `DeleteMediaType()` 释放。要接着摄像头。`build.sh` 另编一个 32 位的 `capture_mt_probe32.exe`，要在 `WINEARCH=wow64` 下跑

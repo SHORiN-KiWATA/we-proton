@@ -15,3 +15,4 @@ i686-w64-mingw32-gcc -O2 -static -o wintun_probe32.exe wintun_probe.c -liphlpapi
 i686-w64-mingw32-gcc -O2 -static -o route_print_probe32.exe route_print_probe.c -lws2_32 -liphlpapi
 i686-w64-mingw32-gcc -O2 -static -o winhttp_addrinfo_probe32.exe winhttp_addrinfo_probe.c -lws2_32 -lwinhttp
 i686-w64-mingw32-gcc -O2 -static -o rpc_reconnect_probe32.exe rpc_reconnect_probe.c -lrpcrt4
+i686-w64-mingw32-gcc -O2 -static -o thread_profiling_probe32.exe thread_profiling_probe.c

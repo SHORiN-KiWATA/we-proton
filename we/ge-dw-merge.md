@@ -165,7 +165,7 @@ Valve 在 09-23 用的 dxvk、vkd3d-proton、vkd3d、FEX、dxvk-nvapi 比两边�
 没有整体跟进，`we/dw-proton-version` 仍是 `dwproton-11.0-15`。只挑了两个：
 
 - `0110` kernel32 的四个线程性能分析函数存根，鸣潮 4.0 需要。原样打上
-- `0111` 终末地启动器的透明边缘（没有它，启动器窗口外面有一圈黑边）。手工移植，只是上下文不同。原补丁按安装目录认程序，只认国际服（`GRYPHLINK`）和 Epic 版；国服启动器是同一个程序，装在 `Hypergryph Launcher` 里，加上了这个目录。各自 `games` 目录下的游戏不受影响
+- `0111` 终末地启动器的透明边缘（没有它，启动器窗口外面有一圈黑边）。手工移植，只是上下文不同。原补丁按安装目录认程序，只认国际服（`GRYPHLINK`）和 Epic 版；国服启动器是同一个程序，装在 `Hypergryph Launcher` 里，加上了这个目录。各自 `games` 目录下的游戏不受影响。另外，原补丁在 `create_whole_window()` 里总是换成带 alpha 的 visual，别处每次要求默认 visual（例如 `SetLayeredWindowAttributes`）都会把窗口销毁重建一次；在 `set_window_visual()` 里也换掉，不再重建
 
 `0111` 改了 `winex11.drv/init.c`，WE 的 `0067`（窗口转离屏时保留最后一帧）在同一处加了一行，两边都留；`0067` 按窗口自己的色深建 pixmap，32 位窗口也能用。
 
