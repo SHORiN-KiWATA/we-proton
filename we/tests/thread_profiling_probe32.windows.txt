@@ -1,0 +1,8 @@
+EnableThreadProfiling: exported
+DisableThreadProfiling: exported
+QueryThreadProfiling: exported
+ReadThreadProfilingData: exported
+query: 0, enabled 0
+enable: 0, handle set
+disable: 0
+done

@@ -106,7 +106,7 @@ GE-Proton 主线在正式版之前的一部分修复会提前搬过来，放在 
 - `winhttp_crlf_probe`（0010）：请求头字符串开头或中间有空行时，WinHttpAddRequestHeaders 返回什么、实际加上了哪些头
 - `winhttp_hdr_probe`、`winhttp_state_probe`（0010 排查时的弯路）：Range 类请求头配各种长度和 flag，以及请求句柄处于各种状态时添加请求头的结果。没有找到 Windows 成功而 Wine 失败的情况，但有几处 Windows 比 Wine 更严格的差异，见 0010 报告
 - `winhttp_addrinfo_probe`（0071，另有 32 位的 `winhttp_addrinfo_probe32.exe`）：在进程里挂钩 `ws2_32` 的 `GetAddrInfoW`、`GetAddrInfoExW`、`getaddrinfo` 和 `dnsapi` 的 `DnsQuery_W`、`DnsQueryEx`（函数入口写跳转），对 `localhost`、`example.com`、解析不了的 `nonexistent.invalid`、`127.0.0.1` 各发一次同步和一次异步请求，记录谁调了哪个函数、参数，以及结果指针 `*ppResult` 进来时的值；每次调 WinHTTP 前先把下面的栈填满 0xcc。参数 `append`：挂钩像进程内的解析挂钩那样，不解析名字，把自己的 127.0.0.1 接到传进来的列表后面（列表为 NULL 时直接放进去）。输出 `.windows.txt`、`.ge34.txt`（修复前）、`.ge34-0071.txt`（修复后），`append` 的在 `.append.*.txt`
-- `rpc_reconnect_probe`（0072，另有 32 位的 `rpc_reconnect_probe32.exe`）：把自己当 RPC 服务端拉起来，用命名管道连上，杀掉再重启，打印客户端每次调用的结果（0 或异常码）。场景有：直接崩溃重启、服务端运行前先调用过、连续崩溃两次、同一端点两个接口、调用途中崩溃、异步调用。输出 `.windows.txt`、`.ge35.txt`（修复前）、`.ge35-0072.txt`（修复后）
+- `rpc_reconnect_probe`（0072，另有 32 位的 `rpc_reconnect_probe32.exe`）：把自己当 RPC 服务端拉起来，用命名管道连上，杀掉再重启，打印客户端每次调用的结果（0 或异常码）。场景有：直接崩溃重启、服务端运行前先调用过、连续崩溃两次、同一端点两个接口、调用途中崩溃、异步调用。输出 `.windows.txt`、`.ge35.txt`（修复前）、`.ge36.txt`（修复后）
 - `file_open_loop_probe.sh <runner>`（0073）：同一个会话里反复打开、关闭一个文件，打印 wineserver 的常驻内存
 - `thread_profiling_probe`（`dwproton/0110`）：检查 `kernel32` 有没有导出四个线程性能分析函数，打印调用结果
 - `tray_sni_probe`（0011）：通知区图标由 StatusNotifierItem 面板显示时，面板读到的属性、图标像素、提示和气泡，以及点击后程序收到的回调。用 `sni_host.py` 跑（`dbus-run-session -- env DISPLAY=:N WINEPREFIX=<新前缀> sni_host.py <runner>/files/bin/wine tray_sni_probe.exe [v0]`），它在私有的会话总线上扮演面板。explorer 启动时才找 watcher，所以前缀的 wineserver 不能已经在运行

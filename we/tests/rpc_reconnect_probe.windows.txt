@@ -5,3 +5,5 @@
 4 two interfaces, crash, restart: first server 0 0, restarted server 0 0
 5 crash during two calls, restart: calls 1726 1726, restarted server 0 0
   new binding after freeing it, another server: 0
+6 asynchronous calls, crash, restart: first server 0, restarted server 0, 0
+7 call before the server runs, asynchronous calls, crash, restart: not running 1722, first server 0, restarted server 0, 0

@@ -1,0 +1,7 @@
+EnableThreadProfiling: exported
+DisableThreadProfiling: exported
+QueryThreadProfiling: exported
+ReadThreadProfilingData: exported
+query: 120, enabled 0xcc
+enable: 120, handle null
+done

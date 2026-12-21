@@ -47,6 +47,7 @@
 | wine 0070 | 雷神加速器 11.3.3.5 模式三建好 TUN 后查询默认网关，找不到 `route.exe`，引擎退出。新增 IPv4 活动路由查询 | `0070-route-print/` |
 | wine 0071 | YY 语音运行十分钟左右就闪退：它的 `gslb.dll` 在进程里挂钩 `GetAddrInfoW`，把传入的 `*ppResult` 当成已有的地址列表往后接，而 WinHTTP 的 `resolve_hostname()` 传进去的指针没有初始化，挂钩顺着栈上的残留值写坏内存。Windows 的 WinHTTP 不调 `GetAddrInfoW`；改成先设 NULL | `0071-winhttp-getaddrinfo-result/` |
 | wine 0072 | 中国移动智能加速器的后台进程崩溃重启后，主程序的 RPC 绑定一直被拒。连接失败过一次后，`rpcrt4` 的连接计数变成负数，旧服务端的 group id 再也不清零；另外修了空闲连接占着计数和 binding 引用泄漏 | `0072-rpc-server-restart/` |
+| wine 0073 | wineserver 每次打开文件都漏掉一份路径：wine-staging 的补丁让 `open_fd()` 算了两次 `unix_name`，前一份没有释放 | `0073-wineserver-name-leak/` |
 | protonfixes 0051 | 前缀里已有程序在运行时，再用 `proton run` 加入的游戏拿不到 protonfixes 的修正：《战锤40K：暗潮》的修正是绕开启动器，没绕开时启动器把游戏隐藏启动，窗口出不来；设 `PROTONFIXES_RUN_VERB=1` 时 `run` 也执行修正 | `0051-protonfixes-run-verb/` |
 | vkd3d-proton 0001 | dxil-spirv 生成非法的结构化控制流，RADV 拒绝后崩溃 | `vkd3d-0001-dxil-spirv-loop-breaks/` |
 
