@@ -1,0 +1,7 @@
+1 crash, restart: first server 0, restarted server 0 0
+2 call before the server runs, crash, restart: not running 1722, first server 0, restarted server 0, sixth try 0
+  same server: second binding 0, new binding after freeing both 0
+3 crash, call, restart, crash, restart: first server 0, not running 1722, second server 0, third server 0
+4 two interfaces, crash, restart: first server 0 0, restarted server 0 0
+5 crash during two calls, restart: calls 1726 1726, restarted server 0 0
+  new binding after freeing it, another server: 0

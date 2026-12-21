@@ -42,6 +42,7 @@ WE-Proton 是基于 GE-Proton 和 DW-Proton 的个人 Proton：以 GE-Proton（`
 | wine 0066–0069 | 叠在游戏画面上的半透明对话框（如发行商 SDK 的协议、登录框）不显示，游戏看起来是黑屏卡住（临时补丁，上游修复后会换掉） |
 | wine 0070 | 提供 `route print` 的 IPv4 活动路由查询，修复程序调用 `route print 0.0.0.0` 获取默认网关时找不到命令的问题 |
 | wine 0071 | 在进程里挂钩了 `GetAddrInfoW` 的程序（如 YY 语音）运行一段时间后闪退：WinHTTP 解析域名时传给 `GetAddrInfoW` 的结果指针没有初始化，挂钩把栈上的残留值当成已有的地址列表往后接，写坏内存 |
+| wine 0072 | 用 RPC 和自己的后台进程通信的程序（如中国移动智能加速器），后台进程崩溃重启后一直连不上，要重启整个程序 |
 | protonfixes 0051 | 前缀里已有程序在运行时，启动器用 `proton run` 再启动的游戏拿不到 protonfixes 的修正（例如绕开游戏自带的启动器），窗口可能出不来；启动器设 `PROTONFIXES_RUN_VERB=1` 后照常执行 |
 | vkd3d-proton 0001 | 部分 D3D12 着色器被翻译成非法的 SPIR-V，AMD 显卡（Mesa RADV）上直接崩溃 |
 

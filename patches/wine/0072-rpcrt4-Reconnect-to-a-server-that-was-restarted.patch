@@ -1,0 +1,153 @@
+From 56491351a96ba29f7e4f564b6280db862b324d0b Mon Sep 17 00:00:00 2001
+From: shorinkiwata <fcl709@outlook.com>
+Date: Tue, 22 Dec 2026 06:35:42 +0900
+Subject: [PATCH] rpcrt4: Reconnect to a server that was restarted.
+
+A client that keeps a binding could not call a server again after the
+server process died and was started again on the same endpoint. The new
+server rejected every bind request, because the client went on asking for
+the association group of the old one:
+
+- A connection that couldn't be opened or bound was taken off the
+  association's connection count without having been added to it. After
+  one failed attempt, e.g. before the server was started, the count never
+  returned to zero and the group id was never reset. Count connections
+  from the moment they belong to the association.
+- Idle connections for another interface keep the count above zero until
+  they are used again. When a bind request that asks for an existing group
+  is rejected, retry it with a new group.
+
+Also release the binding reference taken by I_RpcGetBuffer() when a call
+fails and its connection is dropped. I_RpcFreeBuffer() only releases it
+when there is still a connection, so the association stayed around after
+the program had freed all its bindings.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ dlls/rpcrt4/rpc_assoc.c   | 59 ++++++++++++++++++++++++---------------
+ dlls/rpcrt4/rpc_message.c |  9 +++++-
+ 2 files changed, 45 insertions(+), 23 deletions(-)
+
+diff --git a/dlls/rpcrt4/rpc_assoc.c b/dlls/rpcrt4/rpc_assoc.c
+index c3eec9558dd..ebd04ce52d7 100644
+--- a/dlls/rpcrt4/rpc_assoc.c
++++ b/dlls/rpcrt4/rpc_assoc.c
+@@ -226,7 +226,7 @@ ULONG RpcAssoc_Release(RpcAssoc *assoc)
+ 
+ #define ROUND_UP(value, alignment) (((value) + ((alignment) - 1)) & ~((alignment)-1))
+ 
+-static RPC_STATUS RpcAssoc_BindConnection(const RpcAssoc *assoc, RpcConnection *conn,
++static RPC_STATUS RpcAssoc_BindConnection(ULONG assoc_gid, RpcConnection *conn,
+                                           const RPC_SYNTAX_IDENTIFIER *InterfaceId,
+                                           const RPC_SYNTAX_IDENTIFIER *TransferSyntax)
+ {
+@@ -241,7 +241,7 @@ static RPC_STATUS RpcAssoc_BindConnection(const RpcAssoc *assoc, RpcConnection *
+ 
+     hdr = RPCRT4_BuildBindHeader(NDR_LOCAL_DATA_REPRESENTATION,
+                                  RPC_MAX_PACKET_SIZE, RPC_MAX_PACKET_SIZE,
+-                                 assoc->assoc_group_id,
++                                 assoc_gid,
+                                  InterfaceId, TransferSyntax);
+ 
+     status = RPCRT4_Send(conn, hdr, NULL, 0);
+@@ -395,6 +395,7 @@ RPC_STATUS RpcAssoc_GetClientConnection(RpcAssoc *assoc,
+ {
+     RpcConnection *NewConnection;
+     RPC_STATUS status;
++    ULONG assoc_gid;
+ 
+     *Connection = RpcAssoc_GetIdleConnection(assoc, InterfaceId, TransferSyntax, AuthInfo, QOS);
+     if (*Connection) {
+@@ -403,31 +404,45 @@ RPC_STATUS RpcAssoc_GetClientConnection(RpcAssoc *assoc,
+         return RPC_S_OK;
+     }
+ 
+-    /* create a new connection */
+-    status = RPCRT4_CreateConnection(&NewConnection, FALSE /* is this a server connection? */,
+-        assoc->Protseq, assoc->NetworkAddr,
+-        assoc->Endpoint, assoc->NetworkOptions,
+-        AuthInfo, QOS, CookieAuth);
+-    if (status != RPC_S_OK)
+-        return status;
+-
+-    NewConnection->assoc = assoc;
+-    status = RPCRT4_OpenClientConnection(NewConnection);
+-    if (status != RPC_S_OK)
++    assoc_gid = assoc->assoc_group_id;
++    for (;;)
+     {
+-        RPCRT4_ReleaseConnection(NewConnection);
+-        return status;
+-    }
++        /* create a new connection */
++        status = RPCRT4_CreateConnection(&NewConnection, FALSE /* is this a server connection? */,
++            assoc->Protseq, assoc->NetworkAddr,
++            assoc->Endpoint, assoc->NetworkOptions,
++            AuthInfo, QOS, CookieAuth);
++        if (status != RPC_S_OK)
++            return status;
++
++        /* releasing the connection drops this count again, also when it
++         * couldn't be opened or bound */
++        NewConnection->assoc = assoc;
++        InterlockedIncrement(&assoc->connection_cnt);
++
++        status = RPCRT4_OpenClientConnection(NewConnection);
++        if (status != RPC_S_OK)
++        {
++            RPCRT4_ReleaseConnection(NewConnection);
++            return status;
++        }
++
++        status = RpcAssoc_BindConnection(assoc_gid, NewConnection, InterfaceId, TransferSyntax);
++        if (status == RPC_S_OK)
++            break;
+ 
+-    status = RpcAssoc_BindConnection(assoc, NewConnection, InterfaceId, TransferSyntax);
+-    if (status != RPC_S_OK)
+-    {
+         RPCRT4_ReleaseConnection(NewConnection);
+-        return status;
++        if (status != RPC_S_CALL_FAILED_DNE || !assoc_gid)
++            return status;
++
++        /* A server that was restarted doesn't know the association group of
++         * its predecessor, which idle connections can still keep alive here.
++         * Ask for a new one. */
++        TRACE("association group %#lx rejected, retrying with a new one\n", assoc_gid);
++        InterlockedCompareExchange((LONG *)&assoc->assoc_group_id, 0, assoc_gid);
++        assoc_gid = 0;
+     }
+ 
+-    InterlockedIncrement(&assoc->connection_cnt);
+-
+     TRACE("return new connection %p for association %p\n", *Connection, assoc);
+     *Connection = NewConnection;
+     if (from_cache) *from_cache = FALSE;
+diff --git a/dlls/rpcrt4/rpc_message.c b/dlls/rpcrt4/rpc_message.c
+index 5ef2ee8edc5..93a55121d4a 100644
+--- a/dlls/rpcrt4/rpc_message.c
++++ b/dlls/rpcrt4/rpc_message.c
+@@ -1814,7 +1814,12 @@ RPC_STATUS WINAPI I_RpcSend(PRPC_MESSAGE pMsg)
+       RPCRT4_ReleaseConnection(conn);
+       pMsg->ReservedForRuntime = NULL;
+       status = RPCRT4_OpenBinding(bind, &conn, &cif->TransferSyntax, &cif->InterfaceId, &from_cache);
+-      if (status != RPC_S_OK) break;
++      if (status != RPC_S_OK)
++      {
++          /* I_RpcFreeBuffer() only does this when there is a connection */
++          RPCRT4_ReleaseBinding(bind);
++          break;
++      }
+       pMsg->ReservedForRuntime = conn;
+   }
+ 
+@@ -1888,6 +1893,8 @@ fail:
+   free(hdr);
+   RPCRT4_ReleaseConnection(conn);
+   pMsg->ReservedForRuntime = NULL;
++  /* I_RpcFreeBuffer() only does this when there is a connection */
++  RPCRT4_ReleaseBinding(bind);
+   return status;
+ }
+ 
