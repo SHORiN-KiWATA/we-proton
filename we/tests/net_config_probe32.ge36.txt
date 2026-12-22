@@ -1,0 +1,42 @@
+== IP_UNICAST_IF ==
+udp 0: set=0 err=0 get=0 0 connect=0 err=0 source=other
+udp index, network order: set=0 err=0 get=0 index, network order connect=0 err=0 source=adapter
+udp index, host order: set=-1 err=10022 get=0 0 connect=0 err=0 source=other
+udp index that does not exist: set=-1 err=10022 get=0 0 connect=0 err=0 source=other
+udp address of the adapter: set=-1 err=10022 get=0 0 connect=0 err=0 source=other
+udp 127.0.0.1: set=-1 err=10022 get=0 0 connect=0 err=0 source=other
+udp address that is not local: set=-1 err=10022 get=0 0 connect=0 err=0 source=other
+tcp 0: set=0 err=0 get=0 0
+tcp index, network order: set=0 err=0 get=0 index, network order
+tcp index, host order: set=-1 err=10022 get=0 0
+tcp index that does not exist: set=-1 err=10022 get=0 0
+tcp address of the adapter: set=-1 err=10022 get=0 0
+tcp 127.0.0.1: set=-1 err=10022 get=0 0
+tcp address that is not local: set=-1 err=10022 get=0 0
+== GetOwnerModuleFromUdpEntry ==
+exports: tcp=1 udp=0 udp6=0
+== DnsQueryConfig ==
+0 PrimaryDomainName_W: size query ret=122; buffer ret=0 len=other (empty) differs from size query; short ret=0 len untouched; alloc ret=0 ptr=set len=other (empty) process heap=no LocalFree=failed
+1 PrimaryDomainName_A: size query ret=122; buffer ret=0 len=other (empty) differs from size query; short ret=0 len untouched; alloc ret=0 ptr=set len=other (empty) process heap=no LocalFree=failed
+2 PrimaryDomainName_UTF8: size query ret=122; buffer ret=0 len=other (empty) differs from size query; short ret=0 len untouched; alloc ret=0 ptr=set len=other (empty) process heap=no LocalFree=failed
+3 AdapterDomainName_W: size query ret=87 len untouched; buffer ret=87; short ret=87 len untouched; alloc ret=87 ptr=untouched len=pointer
+4 AdapterDomainName_A: size query ret=87 len untouched; buffer ret=87; short ret=87 len untouched; alloc ret=87 ptr=untouched len=pointer
+5 AdapterDomainName_UTF8: size query ret=87 len untouched; buffer ret=87; short ret=87 len untouched; alloc ret=87 ptr=untouched len=pointer
+6 DnsServerList: size query ret=0; buffer ret=0 len=exact count=nonzero; short ret=234 len=needed; alloc ret=234 ptr=untouched len=other
+7 SearchList: size query ret=0; buffer ret=0 len=38; short ret=234 len=needed; alloc ret=234 ptr=untouched len=other
+8 AdapterInfo: size query ret=87 len untouched; buffer ret=87; short ret=87 len untouched; alloc ret=87 ptr=untouched len=pointer
+9 PrimaryHostNameRegistrationEnabled: size query ret=87 len untouched; buffer ret=87; short ret=87 len untouched; alloc ret=87 ptr=untouched len=pointer
+10 AdapterHostNameRegistrationEnabled: size query ret=87 len untouched; buffer ret=87; short ret=87 len untouched; alloc ret=87 ptr=untouched len=pointer
+11 AddressRegistrationMaxCount: size query ret=87 len untouched; buffer ret=87; short ret=87 len untouched; alloc ret=87 ptr=untouched len=pointer
+12 HostName_W: size query ret=122; buffer ret=0 len=other differs from size query; short ret=122; alloc ret=122 ptr=untouched len=other
+13 HostName_A: size query ret=122; buffer ret=0 len=other differs from size query; short ret=122; alloc ret=122 ptr=untouched len=other
+14 HostName_UTF8: size query ret=122; buffer ret=0 len=other differs from size query; short ret=122; alloc ret=122 ptr=untouched len=other
+15 FullHostName_W: size query ret=122; buffer ret=0 len=other differs from size query; short ret=122; alloc ret=122 ptr=untouched len=other
+16 FullHostName_A: size query ret=122; buffer ret=0 len=other differs from size query; short ret=122; alloc ret=122 ptr=untouched len=other
+17 FullHostName_UTF8: size query ret=122; buffer ret=0 len=other differs from size query; short ret=122; alloc ret=122 ptr=untouched len=other
+18 NameServer: size query ret=87 len untouched; buffer ret=87; short ret=87 len untouched; alloc ret=87 ptr=untouched len=pointer
+alloc, len 0: ret=234 ptr=untouched len=other
+alloc, len 1: ret=234 ptr=untouched len=other
+alloc, len one less than a pointer: ret=234 ptr=untouched len=other
+alloc, len one more than a pointer: ret=234 ptr=untouched len=other
+alloc, len 4096: ret=0exit 5

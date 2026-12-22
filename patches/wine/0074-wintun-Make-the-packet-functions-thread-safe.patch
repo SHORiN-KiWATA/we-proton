@@ -1,0 +1,399 @@
+From acfbccb450efdabf4fe5c5a54095e250ee2fa21e Mon Sep 17 00:00:00 2001
+From: shorinkiwata <fcl709@outlook.com>
+Date: Tue, 22 Dec 2026 08:57:54 +0900
+Subject: [PATCH] wintun: Make the packet functions thread-safe.
+
+The API lets a program receive, release, allocate and send packets from
+several threads, but the packet lists and byte counts of a session were
+not protected. A count that went wrong made the session look full for
+good: WintunReceivePacket() then returned ERROR_NO_MORE_ITEMS and
+WintunAllocateSendPacket() ERROR_BUFFER_OVERFLOW forever, or the heap was
+corrupted. Protect each direction with a lock.
+
+Send packets in the order in which they were allocated, as the API
+specifies, and don't let a huge packet size overflow the check for room.
+
+The read event could stay silent although packets were waiting:
+
+- The wait thread reset consume_event after waiting for it. The event
+  resets itself, so this could only drop a signal that had just arrived.
+- WintunReceivePacket() didn't set it when there was no packet, so a
+  packet that arrived just before the event was reset went unnoticed.
+- The wake-up that ends a session was never taken back. The wait thread
+  of the next session on the same adapter ended at once.
+
+When the session is full of packets that were not released, look for new
+ones after the next release instead.
+
+When the interface has been deleted, signal the event and return
+ERROR_HANDLE_EOF instead of polling in a busy loop.
+
+Co-Authored-By: Xunflash <b1007006749@gmail.com>
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ dlls/wintun/unixlib.c |  26 +++----
+ dlls/wintun/wintun.c  | 158 ++++++++++++++++++++++++++----------------
+ 2 files changed, 109 insertions(+), 75 deletions(-)
+
+diff --git a/dlls/wintun/unixlib.c b/dlls/wintun/unixlib.c
+index 9752e4b84a7..4d246cc5b4a 100644
+--- a/dlls/wintun/unixlib.c
++++ b/dlls/wintun/unixlib.c
+@@ -58,7 +58,6 @@ struct unix_adapter
+     char name[WINTUN_IFNAME_MAX];
+     int fd;
+     int wake[2];
+-    int woken;
+     unsigned int index;
+     unsigned int refcount;
+ };
+@@ -114,6 +113,9 @@ static UINT errno_to_status( int err )
+     case ENOMEM: return ERROR_NOT_ENOUGH_MEMORY;
+     case ENOSPC: return ERROR_DISK_FULL;
+     case EAGAIN: return ERROR_NO_MORE_ITEMS;
++#ifdef EBADFD
++    case EBADFD: return ERROR_HANDLE_EOF;  /* the interface has been deleted */
++#endif
+     default: return ERROR_GEN_FAILURE;
+     }
+ }
+@@ -518,6 +520,7 @@ static NTSTATUS wintun_wait_readable( void *args )
+     struct wintun_wait_params *params = args;
+     struct unix_adapter *adapter = find_adapter_ctx( params->ctx );
+     struct pollfd fds[2];
++    char c;
+     int ret;
+ 
+     params->readable = 0;
+@@ -528,12 +531,6 @@ static NTSTATUS wintun_wait_readable( void *args )
+         params->status = ERROR_INVALID_HANDLE;
+         return STATUS_SUCCESS;
+     }
+-    if (adapter->woken)
+-    {
+-        params->woken = 1;
+-        return STATUS_SUCCESS;
+-    }
+-
+     fds[0].fd = adapter->fd;
+     fds[0].events = POLLIN;
+     fds[0].revents = 0;
+@@ -541,14 +538,17 @@ static NTSTATUS wintun_wait_readable( void *args )
+     fds[1].events = POLLIN;
+     fds[1].revents = 0;
+ 
+-    ret = poll( fds, 2, params->timeout == WINTUN_WAIT_INFINITE ? -1 : (int)params->timeout );
++    do ret = poll( fds, 2, params->timeout == WINTUN_WAIT_INFINITE ? -1 : (int)params->timeout );
++    while (ret < 0 && errno == EINTR);
+     if (ret < 0)
+     {
+         params->status = errno_to_status( errno );
+         return STATUS_SUCCESS;
+     }
+-    if (ret > 0 && (fds[0].revents & POLLIN)) params->readable = 1;
+-    if (adapter->woken || (ret > 0 && (fds[1].revents & POLLIN))) params->woken = 1;
++    /* an error is for the reader to find */
++    if (fds[0].revents & (POLLIN | POLLERR | POLLHUP)) params->readable = 1;
++    /* take the wake-up back, the adapter may get another session */
++    if ((fds[1].revents & POLLIN) && read( adapter->wake[0], &c, 1 ) == 1) params->woken = 1;
+     return STATUS_SUCCESS;
+ }
+ 
+@@ -565,11 +565,7 @@ static NTSTATUS wintun_wake( void *args )
+         return STATUS_SUCCESS;
+     }
+ 
+-    adapter->woken = 1;
+-    if (adapter->wake[1] >= 0 && write( adapter->wake[1], &c, 1 ) < 0)
+-    {
+-        /* the wait thread has already noticed */
+-    }
++    if (write( adapter->wake[1], &c, 1 ) < 0) params->status = errno_to_status( errno );
+     return STATUS_SUCCESS;
+ }
+ 
+diff --git a/dlls/wintun/wintun.c b/dlls/wintun/wintun.c
+index 19972f336e6..82e27e828b0 100644
+--- a/dlls/wintun/wintun.c
++++ b/dlls/wintun/wintun.c
+@@ -56,6 +56,7 @@ struct wintun_packet
+ {
+     struct wintun_packet *next;
+     DWORD size;
++    BOOL ready;
+     BYTE data[1];
+ };
+ 
+@@ -66,11 +67,13 @@ struct _WINTUN_SESSION
+     HANDLE read_event;
+     HANDLE consume_event;
+     HANDLE thread;
+-    BOOL stopping;
++    SRWLOCK rx_lock;  /* protects scratch and rx_* */
++    SRWLOCK tx_lock;  /* protects tx_* and the order of the writes */
+     BYTE *scratch;
+     DWORD scratch_size;
+     DWORD rx_bytes;
+     DWORD tx_bytes;
++    BOOL rx_full;
+     struct wintun_packet *rx_head, *rx_tail;
+     struct wintun_packet *tx_head, *tx_tail;
+ };
+@@ -235,6 +238,10 @@ void WINAPI WintunSetLogger( WINTUN_LOGGER_CALLBACK new_logger )
+     logger = new_logger;
+ }
+ 
++/* Signal the read event when the device has something to read, then wait until
++ * WintunReceivePacket has been called before looking again. Both events reset
++ * themselves; whoever sets consume_event does so after having looked at the
++ * device, so a packet that arrives later is always noticed here. */
+ static DWORD WINAPI read_wait_thread( void *arg )
+ {
+     struct _WINTUN_SESSION *session = arg;
+@@ -247,14 +254,12 @@ static DWORD WINAPI read_wait_thread( void *arg )
+         params.ctx = session->adapter->ctx;
+         params.timeout = WINTUN_WAIT_INFINITE;
+ 
+-        if (WINE_UNIX_CALL( unix_wintun_wait_readable, &params )) break;
+-        if (session->stopping || params.woken) break;
++        if (WINE_UNIX_CALL( unix_wintun_wait_readable, &params ) || params.status) break;
++        if (params.woken) break;
+         if (!params.readable) continue;
+ 
+         SetEvent( session->read_event );
+         WaitForSingleObject( session->consume_event, INFINITE );
+-        if (session->stopping) break;
+-        ResetEvent( session->consume_event );
+     }
+     return 0;
+ }
+@@ -290,6 +295,8 @@ WINTUN_SESSION_HANDLE WINAPI WintunStartSession( WINTUN_ADAPTER_HANDLE handle, D
+ 
+     session->adapter = handle;
+     session->capacity = capacity;
++    InitializeSRWLock( &session->rx_lock );
++    InitializeSRWLock( &session->tx_lock );
+     session->scratch_size = 65536;
+     session->scratch = HeapAlloc( GetProcessHeap(), 0, session->scratch_size );
+     session->read_event = CreateEventW( NULL, FALSE, FALSE, NULL );
+@@ -327,11 +334,11 @@ void WINAPI WintunEndSession( WINTUN_SESSION_HANDLE session )
+ 
+     if (!session) return;
+ 
+-    session->stopping = TRUE;
+-    if (session->consume_event) SetEvent( session->consume_event );
++    /* the thread leaves when it sees the wake-up in unix_wintun_wait_readable */
+     params.ctx = session->adapter->ctx;
+     params.status = 0;
+     WINE_UNIX_CALL( unix_wintun_wake, &params );
++    SetEvent( session->consume_event );
+ 
+     if (session->thread)
+     {
+@@ -373,15 +380,23 @@ HANDLE WINAPI WintunGetReadWaitEvent( WINTUN_SESSION_HANDLE session )
+ BYTE *WINAPI WintunReceivePacket( WINTUN_SESSION_HANDLE session, DWORD *packet_size )
+ {
+     struct wintun_io_params params;
+-    struct wintun_packet *packet;
++    struct wintun_packet *packet = NULL;
++    DWORD err = ERROR_SUCCESS;
+ 
+     if (!session || !packet_size)
+     {
+         SetLastError( ERROR_INVALID_PARAMETER );
+         return NULL;
+     }
++
++    AcquireSRWLockExclusive( &session->rx_lock );
++
+     if (session->rx_bytes >= session->capacity)
+     {
++        /* don't signal consume_event: the device may well have more packets,
++         * but there is no point in waking the reader before a release */
++        session->rx_full = TRUE;
++        ReleaseSRWLockExclusive( &session->rx_lock );
+         SetLastError( ERROR_NO_MORE_ITEMS );
+         return NULL;
+     }
+@@ -392,106 +407,129 @@ BYTE *WINAPI WintunReceivePacket( WINTUN_SESSION_HANDLE session, DWORD *packet_s
+     params.size = session->scratch_size;
+ 
+     if (WINE_UNIX_CALL( unix_wintun_read_packet, &params ) || params.status || !params.ret)
++        err = params.status ? params.status : ERROR_NO_MORE_ITEMS;
++    else if (!(packet = HeapAlloc( GetProcessHeap(), 0, FIELD_OFFSET( struct wintun_packet, data[params.ret] ) )))
++        err = ERROR_NOT_ENOUGH_MEMORY;
++    else
+     {
+-        SetLastError( params.status ? params.status : ERROR_NO_MORE_ITEMS );
+-        return NULL;
++        packet->size = params.ret;
++        packet->next = NULL;
++        memcpy( packet->data, session->scratch, params.ret );
++
++        if (session->rx_tail) session->rx_tail->next = packet;
++        else session->rx_head = packet;
++        session->rx_tail = packet;
++        session->rx_bytes += packet->size;
++        *packet_size = packet->size;
+     }
+ 
+-    if (!(packet = HeapAlloc( GetProcessHeap(), 0, FIELD_OFFSET( struct wintun_packet, data ) + params.ret )))
++    ReleaseSRWLockExclusive( &session->rx_lock );
++
++    /* also after a packet: a program may read a single one for each event */
++    if (err != ERROR_HANDLE_EOF) SetEvent( session->consume_event );
++    if (!packet)
+     {
+-        SetLastError( ERROR_NOT_ENOUGH_MEMORY );
++        SetLastError( err );
+         return NULL;
+     }
+-    packet->size = params.ret;
+-    packet->next = NULL;
+-    memcpy( packet->data, session->scratch, params.ret );
+-
+-    if (session->rx_tail) session->rx_tail->next = packet;
+-    else session->rx_head = packet;
+-    session->rx_tail = packet;
+-    session->rx_bytes += params.ret;
+-
+-    SetEvent( session->consume_event );
+-    *packet_size = params.ret;
+     return packet->data;
+ }
+ 
+ void WINAPI WintunReleaseReceivePacket( WINTUN_SESSION_HANDLE session, const BYTE *data )
+ {
+     struct wintun_packet *packet, *prev = NULL;
++    BOOL was_full = FALSE;
+ 
+     if (!session || !data) return;
+ 
++    AcquireSRWLockExclusive( &session->rx_lock );
+     for (packet = session->rx_head; packet; prev = packet, packet = packet->next)
++        if (packet->data == data) break;
++    if (packet)
+     {
+-        if (packet->data != data) continue;
+         if (prev) prev->next = packet->next;
+         else session->rx_head = packet->next;
+         if (session->rx_tail == packet) session->rx_tail = prev;
+         session->rx_bytes -= packet->size;
+-        HeapFree( GetProcessHeap(), 0, packet );
+-        return;
++        if (session->rx_full && session->rx_bytes < session->capacity)
++        {
++            session->rx_full = FALSE;
++            was_full = TRUE;
++        }
+     }
+-    WARN( "unknown packet %p\n", data );
++    ReleaseSRWLockExclusive( &session->rx_lock );
++
++    if (was_full) SetEvent( session->consume_event );
++    if (!packet) WARN( "unknown packet %p\n", data );
++    HeapFree( GetProcessHeap(), 0, packet );
+ }
+ 
+ BYTE *WINAPI WintunAllocateSendPacket( WINTUN_SESSION_HANDLE session, DWORD packet_size )
+ {
+-    struct wintun_packet *packet;
++    struct wintun_packet *packet = NULL;
++    DWORD err = ERROR_SUCCESS;
+ 
+     if (!session || !packet_size)
+     {
+         SetLastError( ERROR_INVALID_PARAMETER );
+         return NULL;
+     }
+-    if (session->tx_bytes + packet_size > session->capacity)
++
++    AcquireSRWLockExclusive( &session->tx_lock );
++    if (packet_size > session->capacity - session->tx_bytes)
++        err = ERROR_BUFFER_OVERFLOW;
++    else if (!(packet = HeapAlloc( GetProcessHeap(), 0, FIELD_OFFSET( struct wintun_packet, data[packet_size] ) )))
++        err = ERROR_NOT_ENOUGH_MEMORY;
++    else
+     {
+-        SetLastError( ERROR_BUFFER_OVERFLOW );
+-        return NULL;
++        packet->size = packet_size;
++        packet->ready = FALSE;
++        packet->next = NULL;
++
++        if (session->tx_tail) session->tx_tail->next = packet;
++        else session->tx_head = packet;
++        session->tx_tail = packet;
++        session->tx_bytes += packet_size;
+     }
++    ReleaseSRWLockExclusive( &session->tx_lock );
+ 
+-    if (!(packet = HeapAlloc( GetProcessHeap(), 0, FIELD_OFFSET( struct wintun_packet, data ) + packet_size )))
++    if (!packet)
+     {
+-        SetLastError( ERROR_NOT_ENOUGH_MEMORY );
++        SetLastError( err );
+         return NULL;
+     }
+-    packet->size = packet_size;
+-    packet->next = NULL;
+-
+-    if (session->tx_tail) session->tx_tail->next = packet;
+-    else session->tx_head = packet;
+-    session->tx_tail = packet;
+-    session->tx_bytes += packet_size;
+     return packet->data;
+ }
+ 
++/* Packets go out in the order in which they were allocated, not in the order
++ * of the calls to this function: a packet waits for the ones before it. */
+ void WINAPI WintunSendPacket( WINTUN_SESSION_HANDLE session, const BYTE *data )
+ {
+-    struct wintun_packet *packet, *prev = NULL;
++    struct wintun_packet *packet;
+     struct wintun_io_params params;
+ 
+     if (!session || !data) return;
+ 
+-    for (packet = session->tx_head; packet; prev = packet, packet = packet->next)
++    AcquireSRWLockExclusive( &session->tx_lock );
++    for (packet = session->tx_head; packet; packet = packet->next)
+         if (packet->data == data) break;
+-    if (!packet)
++    if (packet) packet->ready = TRUE;
++    else WARN( "unknown packet %p\n", data );
++
++    while ((packet = session->tx_head) && packet->ready)
+     {
+-        WARN( "unknown packet %p\n", data );
+-        return;
++        memset( &params, 0, sizeof(params) );
++        params.ctx = session->adapter->ctx;
++        params.buffer = (UINT64)(ULONG_PTR)packet->data;
++        params.size = packet->size;
++        if (WINE_UNIX_CALL( unix_wintun_write_packet, &params ))
++            WARN( "write call failed\n" );
++        else if (params.status)
++            WARN( "write failed, status %#x\n", params.status );
++
++        if (!(session->tx_head = packet->next)) session->tx_tail = NULL;
++        session->tx_bytes -= packet->size;
++        HeapFree( GetProcessHeap(), 0, packet );
+     }
+-
+-    memset( &params, 0, sizeof(params) );
+-    params.ctx = session->adapter->ctx;
+-    params.buffer = (UINT64)(ULONG_PTR)data;
+-    params.size = packet->size;
+-    if (WINE_UNIX_CALL( unix_wintun_write_packet, &params ))
+-        WARN( "write call failed\n" );
+-    else if (params.status)
+-        WARN( "write failed, status %#x\n", params.status );
+-
+-    if (prev) prev->next = packet->next;
+-    else session->tx_head = packet->next;
+-    if (session->tx_tail == packet) session->tx_tail = prev;
+-    session->tx_bytes -= packet->size;
+-    HeapFree( GetProcessHeap(), 0, packet );
++    ReleaseSRWLockExclusive( &session->tx_lock );
+ }

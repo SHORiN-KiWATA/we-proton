@@ -1,0 +1,91 @@
+From 099755f18541ea71d5c84a32773b0a90c015b7d0 Mon Sep 17 00:00:00 2001
+From: shorinkiwata <fcl709@outlook.com>
+Date: Tue, 22 Dec 2026 08:57:54 +0900
+Subject: [PATCH] ntdll: Accept a local address for IP_UNICAST_IF.
+
+When the first byte of the value isn't 0, Windows takes it as an IPv4
+address of the interface instead of an index, and fails with
+WSAEADDRNOTAVAIL if the address isn't a local one.
+
+Also return the index in host byte order, as Windows does. Only the value
+to set is in network byte order.
+
+Co-Authored-By: Xunflash <b1007006749@gmail.com>
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ dlls/ntdll/unix/socket.c | 38 ++++++++++++++++++++++++++++++++++----
+ 1 file changed, 34 insertions(+), 4 deletions(-)
+
+diff --git a/dlls/ntdll/unix/socket.c b/dlls/ntdll/unix/socket.c
+index c87943a633c..0f21a2b3442 100644
+--- a/dlls/ntdll/unix/socket.c
++++ b/dlls/ntdll/unix/socket.c
+@@ -1617,7 +1617,29 @@ static NTSTATUS do_setsockopt( HANDLE handle, IO_STATUS_BLOCK *io, int level,
+     return STATUS_SUCCESS;
+ }
+ 
+-/* The IP_UNICAST_IF value is an interface index in network byte order. Linux's
++/* Find the interface that has a local IPv4 address. */
++static int get_ipv4_interface( in_addr_t addr, char name[IFNAMSIZ] )
++{
++    int index = 0;
++#ifdef HAVE_IFADDRS_H
++    struct ifaddrs *ifaddrs, *ifaddr;
++
++    if (getifaddrs( &ifaddrs ) < 0) return 0;
++    for (ifaddr = ifaddrs; ifaddr; ifaddr = ifaddr->ifa_next)
++    {
++        if (!ifaddr->ifa_addr || ifaddr->ifa_addr->sa_family != AF_INET) continue;
++        if (((struct sockaddr_in *)ifaddr->ifa_addr)->sin_addr.s_addr != addr) continue;
++        /* the name can be a label such as "eth0:1" */
++        snprintf( name, IFNAMSIZ, "%.*s", (int)strcspn( ifaddr->ifa_name, ":" ), ifaddr->ifa_name );
++        if ((index = if_nametoindex( name ))) break;
++    }
++    freeifaddrs( ifaddrs );
++#endif
++    return index;
++}
++
++/* The IP_UNICAST_IF value is an interface index in network byte order or, when
++ * its first byte isn't 0, a local address of the interface. Linux's
+  * IP_UNICAST_IF only takes effect for UDP, so bind the socket to the interface
+  * as well: TCP then sends from that interface and picks its source address
+  * instead of following the routing table, which is what an application expects
+@@ -1625,18 +1647,23 @@ static NTSTATUS do_setsockopt( HANDLE handle, IO_STATUS_BLOCK *io, int level,
+ static NTSTATUS set_unicast_if( HANDLE handle, IO_STATUS_BLOCK *io, const void *in_buffer, ULONG in_size )
+ {
+     char name[IFNAMSIZ];
+-    int fd, needs_close = FALSE, index;
++    int fd, needs_close = FALSE, index, value;
+     BOOL bound = FALSE, raw = FALSE;
+     NTSTATUS status;
+ 
+     if (in_size != sizeof(int)) return STATUS_INVALID_PARAMETER;
+     index = ntohl( *(const int *)in_buffer );
+     if (index == 0) name[0] = 0;
++    else if ((unsigned int)index >> 24)
++    {
++        if (!(index = get_ipv4_interface( *(const int *)in_buffer, name ))) return STATUS_INVALID_ADDRESS_COMPONENT;
++    }
+     else if (!if_indextoname( index, name )) return STATUS_INVALID_PARAMETER;
+ 
+     if ((status = server_get_unix_fd( handle, 0, &fd, &needs_close, NULL, NULL ))) return status;
+ 
+-    if (!setsockopt( fd, IPPROTO_IP, IP_UNICAST_IF, in_buffer, in_size )) raw = TRUE;
++    value = htonl( index );
++    if (!setsockopt( fd, IPPROTO_IP, IP_UNICAST_IF, &value, sizeof(value) )) raw = TRUE;
+ 
+ #ifdef SO_BINDTODEVICE
+     /* Linux's IP_UNICAST_IF has no effect on TCP sockets, so also bind the
+@@ -2397,7 +2424,10 @@ NTSTATUS sock_ioctl( HANDLE handle, HANDLE event, PIO_APC_ROUTINE apc, void *apc
+ 
+ #ifdef IP_UNICAST_IF
+         case IOCTL_AFD_WINE_GET_IP_UNICAST_IF:
+-            return do_getsockopt( handle, io, IPPROTO_IP, IP_UNICAST_IF, out_buffer, out_size );
++            /* unlike the value to set, this one is in host byte order */
++            status = do_getsockopt( handle, io, IPPROTO_IP, IP_UNICAST_IF, out_buffer, out_size );
++            if (!status && out_size >= sizeof(int)) *(int *)out_buffer = ntohl( *(int *)out_buffer );
++            return status;
+ 
+         case IOCTL_AFD_WINE_SET_IP_UNICAST_IF:
+             return set_unicast_if( handle, io, in_buffer, in_size );

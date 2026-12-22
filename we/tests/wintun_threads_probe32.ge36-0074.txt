@@ -1,0 +1,16 @@
+receive/release: ran, damaged packets=0, all released=yes, still receives=yes
+  (124262 packets)
+allocate/send: room afterwards=same
+  (1668915 packets, room 93 then 93)
+wake-ups: missed=no
+  (0 missed, 12301 packets)
+event in a later session: yes
+full ring: receive=none
+  (0 wake-ups in 500 ms)
+after a release: event=yes receive=packet
+second packet sent first: held back; order=kept
+allocate 0xffffff00: NULL err=111
+interface deleted: receive err=38
+  then idle: yes
+done
+exit 0

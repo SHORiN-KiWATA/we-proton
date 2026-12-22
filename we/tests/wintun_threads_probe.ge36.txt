@@ -1,0 +1,8 @@
+receive/release: stopped early, damaged packets=0, all released=yes, still receives=no
+  (942 packets)
+allocate/send: room afterwards=different
+  (97 packets, room 93 then 0)
+wake-ups: missed=yes
+  (5 missed, 2506 packets)
+event in a later session: no
+exit 5

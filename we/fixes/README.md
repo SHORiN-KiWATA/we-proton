@@ -48,6 +48,10 @@
 | wine 0071 | YY 语音运行十分钟左右就闪退：它的 `gslb.dll` 在进程里挂钩 `GetAddrInfoW`，把传入的 `*ppResult` 当成已有的地址列表往后接，而 WinHTTP 的 `resolve_hostname()` 传进去的指针没有初始化，挂钩顺着栈上的残留值写坏内存。Windows 的 WinHTTP 不调 `GetAddrInfoW`；改成先设 NULL | `0071-winhttp-getaddrinfo-result/` |
 | wine 0072 | 中国移动智能加速器的后台进程崩溃重启后，主程序的 RPC 绑定一直被拒。连接失败过一次后，`rpcrt4` 的连接计数变成负数，旧服务端的 group id 再也不清零；另外修了空闲连接占着计数和 binding 引用泄漏 | `0072-rpc-server-restart/` |
 | wine 0073 | wineserver 每次打开文件都漏掉一份路径：wine-staging 的补丁让 `open_fd()` 算了两次 `unix_name`，前一份没有释放 | `0073-wineserver-name-leak/` |
+| wine 0074 | 多线程使用内置 wintun 的加速器，隧道跑几千个包后断流：会话的队列和字节计数没有锁，计数错了以后一直报“没有包”或“已满”，读等待事件也会漏掉唤醒（PR #3 报告） | `0074-wintun-threads/` |
+| wine 0075 | 加速器把物理网卡的 IPv4 地址传给 `IP_UNICAST_IF`，我们只认接口索引，调用失败，直连流量又进了隧道（PR #3 报告） | `0075-ip-unicast-if-address/` |
+| wine 0076 | `DnsQueryConfig` 忽略 `DNS_CONFIG_FLAG_ALLOC`，把结果写在调用方的指针变量上（PR #3 报告） | `0076-dns-query-config-alloc/` |
+| wine 0077 | 没有 `GetOwnerModuleFromUdpEntry`、`GetOwnerModuleFromUdp6Entry`（PR #3 报告） | `0077-udp-owner-module/` |
 | protonfixes 0051 | 前缀里已有程序在运行时，再用 `proton run` 加入的游戏拿不到 protonfixes 的修正：《战锤40K：暗潮》的修正是绕开启动器，没绕开时启动器把游戏隐藏启动，窗口出不来；设 `PROTONFIXES_RUN_VERB=1` 时 `run` 也执行修正 | `0051-protonfixes-run-verb/` |
 | vkd3d-proton 0001 | dxil-spirv 生成非法的结构化控制流，RADV 拒绝后崩溃 | `vkd3d-0001-dxil-spirv-loop-breaks/` |
 

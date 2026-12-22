@@ -1,0 +1,55 @@
+== IP_UNICAST_IF ==
+udp 0: set=0 err=0 get=0 0 connect=0 err=0 source=adapter
+udp index, network order: set=0 err=0 get=0 index, host order connect=0 err=0 source=adapter
+udp index, host order: set=-1 err=10049 get=0 0 connect=0 err=0 source=adapter
+udp index that does not exist: set=-1 err=10022 get=0 0 connect=0 err=0 source=adapter
+udp address of the adapter: set=0 err=0 get=0 index, host order connect=0 err=0 source=adapter
+udp 127.0.0.1: set=0 err=0 get=0 small number connect=-1 err=10051 source=none
+udp address that is not local: set=-1 err=10049 get=0 0 connect=0 err=0 source=adapter
+tcp 0: set=0 err=0 get=0 0
+tcp index, network order: set=0 err=0 get=0 index, host order
+tcp index, host order: set=-1 err=10049 get=0 0
+tcp index that does not exist: set=-1 err=10022 get=0 0
+tcp address of the adapter: set=0 err=0 get=0 index, host order
+tcp 127.0.0.1: set=0 err=0 get=0 small number
+tcp address that is not local: set=-1 err=10049 get=0 0
+== GetOwnerModuleFromUdpEntry ==
+exports: tcp=1 udp=1 udp6=1
+udp row: pid=own
+udp: no buffer ret=122 need=nonzero; ret=0 name=net_config_probe32.exe path ends in net_config_probe32.exe len=untouched; one byte short ret=122 len=needed
+udp no row: ret=87
+udp no size: ret=87
+udp class 1: ret=87
+udp pid 0: no buffer ret=1168 need=0; ret=1168
+udp pid that does not exist: no buffer ret=87 need=0; ret=87
+udp6: no buffer ret=122 need=nonzero; ret=0 name=net_config_probe32.exe path ends in net_config_probe32.exe len=untouched; one byte short ret=122 len=needed
+== DnsQueryConfig ==
+0 PrimaryDomainName_W: size query ret=14; buffer ret=14; short ret=14 len=needed; alloc ret=14 ptr=untouched len=0
+1 PrimaryDomainName_A: size query ret=14; buffer ret=14; short ret=14 len=needed; alloc ret=14 ptr=untouched len=0
+2 PrimaryDomainName_UTF8: size query ret=14; buffer ret=14; short ret=14 len=needed; alloc ret=14 ptr=untouched len=0
+3 AdapterDomainName_W: size query ret=87 len untouched; buffer ret=87; short ret=87 len untouched; alloc ret=87 ptr=untouched len=pointer
+4 AdapterDomainName_A: size query ret=87 len untouched; buffer ret=87; short ret=87 len untouched; alloc ret=87 ptr=untouched len=pointer
+5 AdapterDomainName_UTF8: size query ret=87 len untouched; buffer ret=87; short ret=87 len untouched; alloc ret=87 ptr=untouched len=pointer
+6 DnsServerList: size query ret=0; buffer ret=0 len=exact count=nonzero; short ret=234 len=needed; alloc ret=0 ptr=set len=exact count=nonzero process heap=yes LocalFree=ok
+7 SearchList: size query ret=87 len untouched; buffer ret=87; short ret=87 len untouched; alloc ret=87 ptr=untouched len=pointer
+8 AdapterInfo: size query ret=87 len untouched; buffer ret=87; short ret=87 len untouched; alloc ret=87 ptr=untouched len=pointer
+9 PrimaryHostNameRegistrationEnabled: size query ret=2; buffer ret=2; short ret=2 len=needed; alloc ret=2 ptr=untouched len=0
+10 AdapterHostNameRegistrationEnabled: size query ret=2; buffer ret=2; short ret=2 len=needed; alloc ret=2 ptr=untouched len=0
+11 AddressRegistrationMaxCount: size query ret=2; buffer ret=2; short ret=2 len=needed; alloc ret=2 ptr=untouched len=0
+12 HostName_W: size query ret=0; buffer ret=0 len=bytes; short ret=234 len=needed; alloc ret=0 ptr=set len=bytes process heap=yes LocalFree=ok
+13 HostName_A: size query ret=0; buffer ret=0 len=bytes; short ret=234 len=needed; alloc ret=0 ptr=set len=bytes process heap=yes LocalFree=ok
+14 HostName_UTF8: size query ret=0; buffer ret=0 len=bytes; short ret=234 len=needed; alloc ret=0 ptr=set len=bytes process heap=yes LocalFree=ok
+15 FullHostName_W: size query ret=0; buffer ret=0 len=bytes; short ret=234 len=needed; alloc ret=0 ptr=set len=bytes process heap=yes LocalFree=ok
+16 FullHostName_A: size query ret=0; buffer ret=0 len=bytes; short ret=234 len=needed; alloc ret=0 ptr=set len=bytes process heap=yes LocalFree=ok
+17 FullHostName_UTF8: size query ret=0; buffer ret=0 len=bytes; short ret=234 len=needed; alloc ret=0 ptr=set len=bytes process heap=yes LocalFree=ok
+18 NameServer: size query ret=87 len untouched; buffer ret=87; short ret=87 len untouched; alloc ret=87 ptr=untouched len=pointer
+alloc, len 0: ret=234 ptr=untouched len=pointer
+alloc, len 1: ret=234 ptr=untouched len=pointer
+alloc, len one less than a pointer: ret=234 ptr=untouched len=pointer
+alloc, len one more than a pointer: ret=0 len=exact count=nonzero
+alloc, len 4096: ret=0 len=exact count=nonzero
+alloc, no buffer, config 6: ret=0 len=other
+alloc, no buffer, config 11: ret=2 len=0
+alloc, no len: ret=87 ptr=NULL
+flags 0x80000001: ret=0 len=exact count=nonzero
+done
