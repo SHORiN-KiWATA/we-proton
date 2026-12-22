@@ -1,9 +1,9 @@
 receive/release: ran, damaged packets=0, all released=yes, still receives=yes
-  (142167 packets)
+  (713929 packets)
 allocate/send: room afterwards=same
-  (1716206 packets, room 93 then 93)
+  (2455987 packets, room 93 then 93)
 wake-ups: missed=no
-  (0 missed, 12302 packets)
+  (0 missed, 12300 packets)
 event in a later session: yes
 full ring: receive=none
   (0 wake-ups in 500 ms)
