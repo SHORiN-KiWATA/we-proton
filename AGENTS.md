@@ -76,8 +76,8 @@ Delta Force or VALORANT) and does not adapt to ACE or any other anti-cheat.
 - Patches, commit messages, test programs and their output describe Wine bugs only.
   They must not name specific programs, game platforms, games or anti-cheats.
   Fix reports name the game the problem was found in, but no anti-cheat.
-  `README.md`, `README.en.md`, `docs/GAMES.md` and this file may name programs too.
-  Results of games that were tried go in the table in `docs/GAMES.md`.
+  `README.md`, `README.en.md`, `docs/COMPATIBILITY.md` and this file may name programs too.
+  Results of games that were tried go in the table in `docs/COMPATIBILITY.md`.
 - Build with `we/build.sh --name we-proton-<version>`. It needs docker: everything is
   built in the Steam Linux Runtime SDK image named in `Makefile.in`, so the result
   runs inside the runtime. It re-patches the submodules in place and deletes and
